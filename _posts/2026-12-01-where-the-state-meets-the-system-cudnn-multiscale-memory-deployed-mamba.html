@@ -1,0 +1,374 @@
+---
+layout: null
+title: "Where the State Meets the System: cuDNN Kernels, Multi-Scale Memory, and Deployed Mamba"
+date: 2026-12-01
+categories: [artificial intelligence]
+tags: [foundation models, machine learning]
+---
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="2026년 12월 1일 기준 LFM·Mamba 후속 연구: cuDNN fused 커널, 다중 시간척도 선택적 기억, 현장 배포형 DA-Mamba를 연산자·기억·운영 시스템 공동설계 관점에서 분석한다.">
+  <title>Where the State Meets the System: cuDNN Kernels, Multi-Scale Memory, and Deployed Mamba</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&amp;family=IBM+Plex+Mono:wght@400;600&amp;family=IBM+Plex+Sans+KR:wght@400;500;600&amp;family=Spectral:ital,wght@0,400;0,700;1,400&amp;display=swap" rel="stylesheet">
+  <style>
+    :root{--paper:#edf0f4;--surface:#f8fafc;--ink:#10151f;--ink2:#2a3243;--muted:#5d6879;--line:#c6cfda;--teal:#1e6e8c;--blue:#35509b;--violet:#6b3f9e;--rose:#a63446;--green:#2f7a55;--pink:#ff74a8;--yellow:#ffd84d;--sky:#78b7ff;--mint:#78d89b;--shadow:0 22px 60px rgba(31,45,68,.11)}
+    *{box-sizing:border-box}html{scroll-behavior:smooth;background:var(--paper)}body.research-essay{margin:0;color:var(--ink);background:radial-gradient(circle at 91% 1%,rgba(30,110,140,.12),transparent 31rem),var(--paper);font-family:"IBM Plex Sans KR","Noto Sans KR",system-ui,sans-serif;font-size:17px;line-height:1.86;word-break:keep-all;overflow-wrap:anywhere}
+    a{color:#214897;text-decoration-thickness:1px;text-underline-offset:.18em}a:hover{color:#10285e}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #ff9fc2;outline-offset:3px}.essay-shell{width:min(1160px,calc(100% - 34px));margin:0 auto}.essay-measure{width:min(780px,100%);margin-inline:auto}
+    .essay-hero{padding:72px 0 34px;border-bottom:1px solid var(--line)}.essay-eyebrow,.meta,.part-label,.status,.source-type,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;font-size:.72rem;font-weight:600}.essay-eyebrow{color:var(--teal)}h1,h2,h3,.thesis,.deck{font-family:"Gowun Batang","Spectral","Noto Serif KR",serif}h1{font-size:clamp(2.2rem,6vw,4.45rem);line-height:1.1;letter-spacing:-.045em;max-width:1080px;margin:.34em 0 .24em}.deck{font-family:"Spectral","Gowun Batang",serif;font-size:clamp(1.15rem,2.2vw,1.55rem);line-height:1.55;color:var(--ink2);max-width:920px}.meta{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:22px;color:var(--muted)}
+    .opening-summary-diagram{margin:42px 0 24px}.diagram-viewport{overflow-x:auto;background:rgba(248,250,252,.94);border:1px solid var(--line);box-shadow:var(--shadow);padding:18px}.opening-summary-diagram svg{display:block;width:100%;min-width:820px;height:auto}.diagram-node{fill:#fff;stroke:#9ba8b8;stroke-width:1.5}.diagram-node.operator{stroke:var(--blue)}.diagram-node.memory{stroke:var(--violet)}.diagram-node.system{stroke:var(--teal)}.diagram-node.gate{fill:#121a28;stroke:#121a28}.diagram-edge{fill:none;stroke:#53657c;stroke-width:2}.diagram-edge.synthesis{stroke:var(--rose);stroke-dasharray:7 6}.diagram-label{font-family:"IBM Plex Sans KR",sans-serif;font-size:16px;fill:var(--ink);font-weight:600;text-anchor:middle}.diagram-label.light{fill:#fff}.diagram-taxonomy{font-family:"IBM Plex Mono",monospace;font-size:12px;letter-spacing:.1em;fill:var(--muted);text-anchor:middle}.diagram-note{font-family:"IBM Plex Sans KR",sans-serif;font-size:14px;fill:var(--muted);text-anchor:middle}.opening-summary-diagram figcaption{font-weight:600;margin-top:12px}.diagram-summary,.scroll-hint{color:var(--muted);font-size:.9rem}.scroll-hint{display:none}
+    .central-question{margin:36px auto 24px;padding:26px 28px;background:#111a29;color:#f8fafc;border-left:6px solid var(--pink)}.central-question .mono{color:#a9c8ff}.central-question p{font-family:"Gowun Batang",serif;font-size:1.35rem;line-height:1.55;margin:.45em 0 0}
+    .hl{color:inherit;background:transparent;padding:0 .04em;background-repeat:no-repeat;background-size:100% 36%;background-position:0 88%;-webkit-box-decoration-break:clone;box-decoration-break:clone}.hl-pink{background-image:linear-gradient(rgba(255,116,168,.53),rgba(255,116,168,.53))}.hl-yellow{background-image:linear-gradient(rgba(255,216,77,.56),rgba(255,216,77,.56))}.hl-blue{background-image:linear-gradient(rgba(120,183,255,.45),rgba(120,183,255,.45))}.hl-green{background-image:linear-gradient(rgba(120,216,155,.43),rgba(120,216,155,.43))}.hl-legend{display:flex;flex-wrap:wrap;gap:9px 13px;align-items:center;border-block:1px solid var(--line);padding:15px 0;margin:26px 0}.hl-legend small{flex-basis:100%;color:var(--muted)}.hl-legend-label{font-family:"IBM Plex Mono",monospace;font-size:.76rem;font-weight:600}
+    [data-reading-progress]{position:fixed;z-index:40;top:0;left:0;width:100%;height:4px;border:0;appearance:none;background:transparent}[data-reading-progress]::-webkit-progress-bar{background:transparent}[data-reading-progress]::-webkit-progress-value{background:linear-gradient(90deg,var(--pink),var(--yellow),var(--sky),var(--mint))}[data-reading-progress]::-moz-progress-bar{background:linear-gradient(90deg,var(--pink),var(--yellow),var(--sky),var(--mint))}
+    .section-nav{position:sticky;top:12px;z-index:25;margin:28px auto 16px;background:rgba(248,250,252,.95);backdrop-filter:blur(12px);border:1px solid var(--line);box-shadow:0 8px 28px rgba(31,45,68,.08);display:flex;gap:4px;overflow-x:auto;padding:8px}.section-nav a{flex:0 0 auto;padding:8px 11px;color:var(--ink2);text-decoration:none;font-family:"IBM Plex Mono",monospace;font-size:.7rem;border-bottom:2px solid transparent}.section-nav a[aria-current="true"]{color:var(--blue);border-color:var(--blue);background:#edf2ff}
+    .essay-part{padding:72px 0;border-bottom:1px solid var(--line);scroll-margin-top:82px}.part-head{display:grid;grid-template-columns:100px 1fr;gap:24px;align-items:start;margin-bottom:30px}.part-number{font-family:"IBM Plex Mono",monospace;font-size:2.2rem;font-weight:600;color:var(--blue);line-height:1}.part-label{color:var(--muted)}h2{font-size:clamp(2rem,4vw,3.05rem);line-height:1.25;letter-spacing:-.035em;margin:.15em 0 .18em}h3{font-size:clamp(1.35rem,2.3vw,1.72rem);line-height:1.45;margin:1.9em 0 .55em}.kicker{color:var(--muted);margin:0}.thesis{font-size:1.35rem;line-height:1.75;border-left:4px solid var(--yellow);padding-left:22px;margin:1.5em 0}.fact-box,.author-box,.interpret-box,.proposal-box,.warning-box,.open-box{margin:26px 0;padding:20px 23px;border:1px solid var(--line);background:rgba(248,250,252,.8)}.fact-box{border-left:5px solid var(--teal)}.author-box{border-left:5px solid #c2681c}.interpret-box{border-left:5px solid var(--blue)}.proposal-box{border-left:5px solid var(--green)}.warning-box{border-left:5px solid var(--rose)}.open-box{border-left:5px solid var(--violet)}.box-title{display:block;font-family:"IBM Plex Mono",monospace;font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;font-weight:600;margin-bottom:8px}
+    .equation{font-family:"IBM Plex Mono",monospace;background:#121a28;color:#f4f7fb;padding:22px;overflow-x:auto;margin:25px 0;line-height:1.75;border-radius:2px}.grid-2,.grid-3{display:grid;gap:18px;margin:24px 0}.grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}.mini{background:rgba(248,250,252,.84);border:1px solid var(--line);padding:20px}.mini h3{font-size:1.15rem;margin:0 0 8px}.mini p{font-size:.94rem;margin:.35em 0}.metric{font-family:"Spectral",serif;font-size:2.35rem;line-height:1;color:var(--blue)}
+    .table-wrap{overflow-x:auto;margin:24px 0;border:1px solid var(--line);background:rgba(248,250,252,.9)}table{border-collapse:collapse;width:100%;min-width:820px}caption{text-align:left;padding:16px 18px;font-family:"Gowun Batang",serif;font-size:1.12rem;font-weight:700}th,td{text-align:left;vertical-align:top;border-top:1px solid var(--line);padding:14px 16px}th{font-family:"IBM Plex Mono",monospace;font-size:.76rem;letter-spacing:.03em;background:#e3e8ef}td{font-size:.91rem;line-height:1.62}.status{display:inline-block;padding:2px 7px;border:1px solid currentColor}.status.fact{color:#126b65}.status.claim{color:#8d5b00}.status.interpret{color:#214897}.status.proposal{color:#2f7a55}.status.open{color:#8b3546}
+    .interactive-controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px;padding:16px;border-bottom:1px solid var(--line);background:#e8edf3}.interactive-controls label{display:grid;gap:4px;font-size:.78rem;font-weight:600}.interactive-controls input,.interactive-controls select,.interactive-controls button,.diagram-controls button{font:inherit;color:var(--ink);background:#fff;border:1px solid #9aa8b9;padding:9px 11px;min-height:44px}.interactive-controls input{min-width:min(270px,75vw)}.interactive-controls button,.diagram-controls button{cursor:pointer}.interactive-controls output{font-family:"IBM Plex Mono",monospace;font-size:.8rem;padding:9px}.sort-btn{font:inherit;border:0;background:transparent;color:var(--blue);cursor:pointer;text-decoration:underline}.diagram-controls{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.diagram-controls button[aria-expanded="true"]{background:#dfe8ff;border-color:var(--blue)}details{border:1px solid var(--line);background:rgba(248,250,252,.9);margin:10px 0;padding:0 18px}summary{cursor:pointer;font-weight:600;padding:14px 0}details p{margin-top:0}.question-list{counter-reset:q;list-style:none;padding:0}.question-list li{counter-increment:q;margin:12px 0;padding:17px 17px 17px 62px;position:relative;background:#f8fafc;border:1px solid var(--line)}.question-list li:before{content:"Q" counter(q);position:absolute;left:16px;top:16px;color:#fff;background:#162236;padding:4px 7px;font:600 .75rem "IBM Plex Mono",monospace}.bibliography{padding-left:1.2em}.bibliography li{margin:1em 0}.date-audit{font-size:.85rem;color:var(--muted)}.footer{padding:46px 0 70px;color:var(--muted);font-family:"IBM Plex Mono",monospace;font-size:.76rem}.footer strong{color:var(--ink)}
+    @media(max-width:760px){body.research-essay{font-size:16px;line-height:1.78;word-break:normal}.essay-shell{width:min(100% - 22px,1160px)}.essay-hero{padding-top:46px}.part-head{grid-template-columns:1fr;gap:10px}.part-number{font-size:1.4rem}.grid-2,.grid-3{grid-template-columns:1fr}.scroll-hint{display:block}.opening-summary-diagram .diagram-viewport{padding:10px}.section-nav{top:6px}.essay-part{padding:52px 0}.central-question{padding:21px}.meta{display:grid;gap:6px}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+    @media print{body.research-essay{background:#fff;color:#000}.section-nav,[data-reading-progress],.interactive-controls,.diagram-controls,.scroll-hint{display:none!important}.essay-part{break-inside:avoid;border-color:#aaa}details{display:block}details>*{display:block}.opening-summary-diagram .diagram-viewport,.table-wrap{overflow:visible;box-shadow:none}table{min-width:0}.hl{background-size:100% 22%}a{color:#000}.essay-shell{width:100%}}
+  </style>
+</head>
+<body class="research-essay">
+  <progress data-reading-progress hidden max="100" value="0" aria-label="읽기 진행률"></progress>
+  <header class="essay-hero">
+    <div class="essay-shell">
+      <div class="essay-eyebrow">LFM · MAMBA · SYSTEMS CO-DESIGN · RESEARCH UPDATE</div>
+      <h1>Where the State<br>Meets the System</h1>
+      <p class="deck"><em>cuDNN Kernels, Multi-Scale Memory, and Deployed Mamba</em> — 상태를 설계하는 일은 이제 recurrence 식에서 끝나지 않는다. 그 상태가 어떤 GPU 커널에 놓이고, 어떤 시간척도로 분해되며, 어떤 현장 피드백에 의해 교정되는지가 성능을 결정한다.</p>
+      <div class="meta"><span>PUBLISHED 2026-12-01 KST</span><span>EVIDENCE CUTOFF 2026-12-01 KST</span><span>FOLLOW-UP · THREE NEW arXiv v1 PAPERS</span></div>
+
+      <figure class="opening-summary-diagram" aria-labelledby="state-system-caption">
+        <div class="diagram-viewport" role="region" aria-label="연산자, 기억, 운영 시스템의 공동설계 다이어그램" tabindex="0">
+          <svg viewBox="0 0 1080 610" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="state-system-title state-system-desc">
+            <title id="state-system-title">선택적 상태가 연산자, 기억 계층, 운영 시스템을 만나는 구조</title>
+            <desc id="state-system-desc">왼쪽의 Blackwell cuDNN fused 커널, 가운데의 다중 시간척도 선택적 기억, 오른쪽의 농업 의사결정 마이크로서비스가 아래의 공통 검증 게이트로 연결된다. 이는 세 논문을 잇는 편집적 종합이며 입증된 단일 인과사슬이 아니다.</desc>
+            <defs><marker id="state-system-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5 0 10z" fill="#53657c"/></marker></defs>
+            <text x="540" y="48" class="diagram-taxonomy">FROM AN EFFICIENT RECURRENCE TO A VERIFIED SYSTEM</text>
+            <text x="540" y="80" class="diagram-label" style="font-size:24px">상태의 가치는 배치 위치와 검증 조건이 결정한다</text>
+            <rect x="55" y="125" width="290" height="230" rx="8" class="diagram-node operator"/>
+            <text x="200" y="160" class="diagram-taxonomy">OPERATOR · cuDNN</text>
+            <text x="200" y="195" class="diagram-label"><tspan x="200">Persistent fused kernel</tspan><tspan x="200" dy="26">intra-card CP · split-dv</tspan></text>
+            <text x="200" y="270" class="diagram-note"><tspan x="200">GB200 · BF16 · 학습 FWD/BWD</tspan><tspan x="200" dy="23">상태는 FP32 tensor memory 유지</tspan><tspan x="200" dy="23">형상별 실행 전략 선택</tspan></text>
+            <rect x="395" y="125" width="290" height="230" rx="8" class="diagram-node memory"/>
+            <text x="540" y="160" class="diagram-taxonomy">MEMORY · MS3M</text>
+            <text x="540" y="195" class="diagram-label"><tspan x="540">Multi-scale pyramid</tspan><tspan x="540" dy="26">selective SSM + attention</tspan></text>
+            <text x="540" y="270" class="diagram-note"><tspan x="540">급성 사건 · 장기 레짐 · 반복 습관</tspan><tspan x="540" dy="23">질의 조건부 회수</tspan><tspan x="540" dy="23">신규 엔티티를 위한 open-space 생성</tspan></text>
+            <rect x="735" y="125" width="290" height="230" rx="8" class="diagram-node system"/>
+            <text x="880" y="160" class="diagram-taxonomy">SYSTEM · DA-MAMBA</text>
+            <text x="880" y="195" class="diagram-label"><tspan x="880">Containerized service</tspan><tspan x="880" dy="26">field feedback loop</tspan></text>
+            <text x="880" y="270" class="diagram-note"><tspan x="880">토양·기상·시비 데이터</tspan><tspan x="880" dy="23">예측·의사결정·현장 측정</tspan><tspan x="880" dy="23">단, 현장 데이터는 보고 실험에 미사용</tspan></text>
+            <path d="M345 240H395" class="diagram-edge" marker-end="url(#state-system-arrow)"/><path d="M685 240H735" class="diagram-edge" marker-end="url(#state-system-arrow)"/>
+            <path d="M200 355V415M540 355V415M880 355V415" class="diagram-edge synthesis"/>
+            <rect x="115" y="415" width="850" height="125" rx="8" class="diagram-node gate"/>
+            <text x="540" y="449" class="diagram-taxonomy" style="fill:#a9c8ff">VALIDATION GATE · SHARED CONSTRAINTS</text>
+            <text x="540" y="484" class="diagram-label light"><tspan x="540">정확도 × p95 지연 × 피크 메모리 × 에너지 × 오류 복구</tspan></text>
+            <text x="540" y="515" class="diagram-note" style="fill:#c8d3e4"><tspan x="540">하드웨어·정밀도·배치·문맥길이·데이터·현장 drift를 고정하지 않으면 “우월”을 말할 수 없다</tspan></text>
+            <text x="540" y="580" class="diagram-taxonomy">EDITORIAL SYNTHESIS · NOT A PROVEN CAUSAL PIPELINE</text>
+          </svg>
+        </div>
+        <figcaption id="state-system-caption">핵심 종합 · 새 세 논문은 각각 커널, 기억 계층, 운영 배포를 다룬다. 연결선은 “공동 검증이 필요하다”는 편집적 해석이며, 하나의 통합 시스템이 이미 검증되었다는 뜻이 아니다.</figcaption>
+        <p class="diagram-summary">텍스트 요약: 고정 크기 상태만으로 효율을 보장할 수 없다. GPU 점유율을 만드는 커널, 서로 다른 시간척도를 보존하는 기억 구조, 현장 drift를 검출하고 복구하는 운영 루프가 같은 평가표 안에서 검증되어야 한다.</p>
+        <p class="scroll-hint">좁은 화면에서는 다이어그램 영역을 좌우로 스크롤할 수 있습니다.</p>
+      </figure>
+
+      <div class="central-question essay-measure"><span class="mono">THE CENTRAL QUESTION</span><p>긴 이력을 압축하는 상태가 실제 시스템의 성공률·지연·에너지·안전성을 함께 개선했다는 것을, 어떻게 공정하게 입증할 것인가?</p></div>
+      <div class="essay-measure">
+        <aside class="hl-legend" aria-label="내용 중요도 색상 안내">
+          <span class="hl-legend-label">내용 중요도</span>
+          <mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">1 · 최우선</mark>
+          <mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">2 · 핵심</mark>
+          <mark class="hl hl-blue" data-importance="보충" title="중요도 3 · 보충">3 · 보충</mark>
+          <mark class="hl hl-green" data-importance="참고" title="중요도 4 · 참고">4 · 참고</mark>
+          <small>색상은 편집상 중요도이며 근거의 검증 수준을 뜻하지 않습니다. 사실·저자 주장·해석·제안은 별도 표기로 구분합니다.</small>
+        </aside>
+      </div>
+    </div>
+  </header>
+
+  <nav class="section-nav essay-shell" data-section-nav aria-label="본문 11개 항목 목차">
+    <a href="#definition">01 Definition</a><a href="#problem">02 Problem</a><a href="#concepts">03 Concepts</a><a href="#introduction">04 Introduction</a><a href="#background">05 Background</a><a href="#challenges">06 Challenges</a><a href="#questions">07 Questions</a><a href="#methods">08 Methods</a><a href="#applications">09 Applications</a><a href="#open-problems">10 Open Problems</a><a href="#future">11 Future</a>
+  </nav>
+
+  <main>
+    <section class="essay-part" id="definition">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">01</div><div><div class="part-label">DEFINITION</div><h2>같은 “Liquid”와 “state”가 같은 계보를 뜻하지 않는다</h2><p class="kicker">LFM · selective SSM · linear attention kernel · multi-scale memory</p></div></div>
+        <div class="essay-measure">
+          <p class="thesis"><mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">LFM은 Liquid AI의 모델군이고, Mamba는 입력에 따라 상태 전이를 선택하는 상태공간 아키텍처다.</mark> 이름과 효율 지향이 겹쳐도 동일 개념은 아니다.</p>
+          <div class="grid-2">
+            <article class="mini"><h3>LFM / LFM2 / LFM3</h3><p><strong>LFM</strong>은 회사가 공개하는 Foundation Model 제품·연구 계열의 이름이다. LFM2 기술보고서가 설명한 구체 구조는 입력 의존 게이트를 가진 단거리 convolution과 일부 GQA 블록의 hybrid다. 이 구조를 LFM1이나 LFM3 전체에 자동 소급해서는 안 된다.</p></article>
+            <article class="mini"><h3>Mamba / selective SSM</h3><p><strong>Mamba</strong>는 선택적 상태공간 모델이다. 토큰에 따라 기억·망각·읽기 계수가 달라지지만, 이는 추론 중 모델 가중치를 다시 학습한다는 뜻이 아니다. 오늘의 cuDNN 논문은 특히 Mamba-2와 네 종류 delta-rule linear attention 연산의 학습 커널을 다룬다.</p></article>
+          </div>
+          <div class="warning-box"><span class="box-title">BOUNDARY · 검증된 구분</span><strong>LFM = LTC = LNN = Mamba</strong>라는 등식은 틀리다. Liquid Time-Constant network와 Liquid Neural Network는 Liquid AI의 연구적 배경이지만, LFM이라는 제품군 명칭 및 Mamba의 selective SSM 정의와 동일하지 않다. LFM3는 2026-10-27 기업 모델 발표이며, 이번 12월 1일 조사에서 별도 LFM3 기술 논문은 확인되지 않았다.</div>
+          <h3>이번 글에서 추가되는 세 정의</h3>
+          <dl>
+            <dt><strong>Persistent fused kernel</strong></dt><dd>forward 또는 backward 한 번에 필요한 recurrence 주변 연산까지 하나의 커널 안에 융합하고, 상태를 가능한 한 빠른 온칩 메모리에 유지하는 구현 방식이다.</dd>
+            <dt><strong>Multi-scale selective memory</strong></dt><dd>같은 인과적 이력을 여러 해상도로 coarsening한 뒤, 각 시간척도에서 별도 선택적 상태를 형성하고 질의에 맞춰 회수하는 구조다.</dd>
+            <dt><strong>Closed-loop deployment</strong></dt><dd>예측을 의사결정 시스템에 연결하고 새 현장 관측으로 검증·재학습하는 운영 루프다. 루프가 존재한다는 사실과 그 루프의 안전성이 입증되었다는 주장은 구분해야 한다.</dd>
+          </dl>
+          <div class="fact-box"><span class="box-title">FACT · 자료 유형</span>cuDNN Linear Attention, MS3M, DA-Mamba 확장판은 모두 2026-11-26~27에 제출된 <strong>arXiv v1</strong>이다. 동료심사 학회 채택 기록은 각 arXiv 페이지에 기재되어 있지 않다. DA-Mamba의 단일 단계 핵심은 2025 IEEE INDIN 논문에 선행 공개되었고, 이번 v1은 다중 단계·민감도·시스템 통합을 확장한다.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay-part" id="problem">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">02</div><div><div class="part-label">PROBLEM DEFINITION</div><h2>문제는 FLOP 하나가 아니라 제약 아래의 성공 작업이다</h2><p class="kicker">quality under latency, memory, energy, drift, and safety budgets</p></div></div>
+        <div class="essay-measure">
+          <p>공통 목표는 긴 이력을 이용하면서도 낮은 추론비용과 높은 정확도를 함께 얻는 것이다. 그러나 “선형 시간”만 최적화하면 실제 병목을 놓친다. 작은 <span class="mono">B×H</span>에서 GPU가 비고, 고정 크기 상태가 오래된 사실과 최신 사건을 충돌시키며, 현장 데이터 분포가 변하면 정확한 커널도 잘못된 결정을 빠르게 만들 수 있다.</p>
+          <div class="equation" role="math" aria-label="다목적 시스템 설계 문제">maximize&nbsp; Quality(task, horizon, domain)<br>subject to&nbsp; p95 latency ≤ L<sub>max</sub>, peak memory ≤ M<sub>max</sub>, energy/task ≤ E<sub>max</sub>,<br>retrieval error ≤ R<sub>max</sub>, drift risk ≤ D<sub>max</sub>, recovery time ≤ T<sub>max</sub></div>
+          <p class="thesis">따라서 핵심 설계변수는 <mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">상태 크기뿐 아니라 attention 비중, 시간척도 수, 커널 실행 전략, 정밀도, 외부 증거 메모리, 재학습 게이트</mark>까지 포함한다.</p>
+          <div class="grid-3">
+            <article class="mini"><span class="mono">OPERATOR</span><h3>실행 형상</h3><p>배치·헤드·문맥길이·차원·GPU 세대에 따라 동일 recurrence의 점유율과 메모리 트래픽이 달라진다.</p></article>
+            <article class="mini"><span class="mono">MEMORY</span><h3>압축 충돌</h3><p>유한 상태는 모든 이력을 완전 보존할 수 없다. 무엇을 잊고 어느 시간척도로 남길지 선택해야 한다.</p></article>
+            <article class="mini"><span class="mono">SYSTEM</span><h3>운영 drift</h3><p>센서·토양·업무·사용자 분포가 바뀌면, 모델 버전과 데이터 provenance를 추적하고 안전하게 rollback해야 한다.</p></article>
+          </div>
+          <div class="interpret-box"><span class="box-title">INTERPRETATION · 연구 흐름</span><mark class="hl hl-blue" data-importance="보충" title="중요도 3 · 보충">2025년의 질문이 “어떤 효율적 연산자를 만들 것인가”였다면, 2026년 말의 질문은 “그 연산자를 어떤 기억 계층·커널·운영 루프에 배치할 것인가”로 이동하고 있다.</mark> 세 새 논문이 이를 모두 증명한 것은 아니지만, 문제의 경계가 넓어졌다는 증거는 된다.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay-part" id="concepts">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">03</div><div><div class="part-label">CORE CONCEPTS</div><h2>선택성, 복잡도, 커널은 서로 다른 층의 주장이다</h2><p class="kicker">recurrence semantics · asymptotics · realized throughput</p></div></div>
+        <div class="essay-measure">
+          <h3>선택적 상태공간의 최소식</h3>
+          <div class="equation" role="math" aria-label="선택적 상태공간 모델 점화식">h<sub>t</sub> = Ā<sub>t</sub> h<sub>t−1</sub> + B̄<sub>t</sub> x<sub>t</sub><br>y<sub>t</sub> = C<sub>t</sub> h<sub>t</sub></div>
+          <p><span class="status fact">사실</span> <span class="mono">Āt</span>는 이전 상태를 얼마나 유지·감쇠할지, <span class="mono">B̄t</span>는 현재 입력을 얼마나 쓸지, <span class="mono">Ct</span>는 상태의 무엇을 읽을지 조절한다. Mamba의 선택성은 입력마다 이 계수가 달라진다는 뜻이다. <strong>추론 중 가중치 학습</strong>과는 다르다.</p>
+          <p><span class="status interpret">해석</span> 상태의 크기가 문맥길이와 무관하다는 것은 메모리 점유의 점근적 성질이지, <mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">무한한 정보를 손실 없이 보존한다는 뜻이 아니다</mark>. 상태가 작을수록 무엇을 남길지의 충돌은 더 날카로워진다.</p>
+          <h3>복잡도 주장의 정확한 경계</h3>
+          <div class="table-wrap" role="region" aria-label="attention과 상태공간 모델 복잡도 비교" tabindex="0">
+            <table><caption>길이 n에 대한 대표적 계산·메모리 의존성</caption><thead><tr><th scope="col">구조</th><th scope="col">Prefill</th><th scope="col">Decode 1 token</th><th scope="col">이력 메모리</th><th scope="col">주의점</th></tr></thead><tbody>
+              <tr><td>표준 full attention</td><td>O(n²) score 연산</td><td>O(n)</td><td>KV cache O(n)</td><td>정확 회수에 강하지만 이력 비용 증가</td></tr>
+              <tr><td>GQA attention</td><td>여전히 O(n²)</td><td>여전히 O(n)</td><td>KV 계수 축소, O(n)</td><td>길이 의존을 제거하지 않음</td></tr>
+              <tr><td>고정 상태 순수 SSM</td><td>총 O(n)</td><td>길이에 대해 O(1)</td><td>순환 상태 O(1)</td><td>유한 상태의 기억 용량·수치 안정성 한계</td></tr>
+              <tr><td>SSM + attention hybrid</td><td>배치된 attention에 따라 달라짐</td><td>attention 층은 이력 의존</td><td>혼합 구성에 따라 달라짐</td><td>전체를 완전 선형·O(1) 메모리로 부르면 안 됨</td></tr>
+            </tbody></table>
+          </div>
+          <h3>왜 커널 논문이 이론 이상의 의미를 갖는가</h3>
+          <p>recurrence를 토큰별로 그대로 실행하면 직렬 의존성이 tensor core를 충분히 채우지 못한다. cuDNN 논문은 chunk 내부를 dense 연산으로 펼치고, forward/backward 각각 하나의 persistent kernel을 설계하며, L2 normalization·gate·write-strength 변환을 융합한다. 그러나 fused grid가 <span class="mono">B×H</span> CTA만 만들면 작은 형상에서 SM이 놀 수 있다. 그래서 intra-card context parallelism, split-<span class="mono">d<sub>v</sub></span>, split-K, tail scheduling을 형상에 맞춰 선택한다.</p>
+          <div class="author-box"><span class="box-title">SOURCE CLAIM · cuDNN v1</span>GB200, BF16 입력, 20회 중 최초 5회를 버리고 나머지 15회의 device-time 중앙값, 매 반복 전 256MB L2 flush 조건에서 저자들은 Mamba-2 forward가 FLA 대비 최대 15.9×, mamba_ssm 대비 최대 4.2×, backward가 각각 최대 6.9×와 5.5× 빨랐다고 보고한다. 이는 <strong>최대치</strong>이며 모든 GPU·형상·정밀도에서의 보편적 우월을 뜻하지 않는다.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay-part" id="introduction">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">04</div><div><div class="part-label">INTRODUCTION</div><h2>12월 1일에 무엇이 실제로 새로워졌는가</h2><p class="kicker">three new v1 papers · no new Liquid AI research paper</p></div></div>
+        <div class="essay-measure">
+          <p>이번 후속 글은 11월 28일의 용량 배치 분석과 11월 30일의 물리 교정형 배터리 상태 추정 글 이후, 중복되지 않는 새 근거만 통합한다. arXiv의 11월 30일 신규 목록에서 확인된 직접 관련 연구는 세 편이다.</p>
+          <ol class="timeline">
+            <li><strong>2026-11-26 v1</strong> · <em>cuDNN Linear Attention</em>: Mamba-2·GDN·GDP·KDA·GDN-2 학습 커널을 Blackwell용으로 융합·최적화.</li>
+            <li><strong>2026-11-27 v1</strong> · <em>MS3M</em>: 시간 지식 그래프의 서로 다른 시간척도를 선택적 상태와 질의 조건부 attention으로 결합.</li>
+            <li><strong>2026-11-26 v1</strong> · <em>DA-Mamba 확장판</em>: 2025 IEEE INDIN 단일 단계 연구에 다중 단계 예측, 민감도, ParallelFarm 배포 구조를 추가.</li>
+          </ol>
+          <div class="date-audit">날짜 표기 원칙: arXiv v1 제출일을 ‘최초 공개일’로 기록하고, arXiv 신규 목록에서 확인된 날과 실행일(2026-12-01 KST)을 구분했다. 세 논문 모두 별도 학회 발표연도는 확인되지 않았다. DA-Mamba의 선행 conference version만 2025 IEEE INDIN으로 병기한다.</div>
+          <p>Liquid AI의 공식 연구 색인은 2026-10-27의 항목 #54가 최신이며, 오늘 기준 새 LFM 학술 논문은 확인되지 않았다. LFM3는 2026-10-27 공식 <strong>모델 발표</strong>이고, d1.2는 11월 16일 모델 소식이다. 둘을 논문 검증과 섞지 않는다.</p>
+          <div class="interpret-box"><span class="box-title">INTERPRETATION · 오늘의 변화</span><mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">새로움은 또 하나의 “Mamba 변형”이 아니라, 상태가 실제 효율이 되기 위한 세 조건—커널 점유율, 기억 시간척도, 운영 피드백—이 동시에 전면에 등장했다는 점</mark>이다.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay-part" id="background">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">05</div><div><div class="part-label">MOTIVATION AND BACKGROUND</div><h2>효율적 연산자에서 기억 회수와 시스템 공동설계로</h2><p class="kicker">2023 background → 2025 hybridization → 2026 hardware and deployment</p></div></div>
+        <div class="essay-measure">
+          <p><mark class="hl hl-green" data-importance="참고" title="중요도 4 · 참고">Mamba 원논문은 2023-12에 최초 공개된 배경 연구</mark>다. 선택적 SSM은 내용 기반 reasoning을 위해 input-dependent parameters를 도입하고, scan-aware 구현으로 sequence length에 선형인 처리 경로를 제시했다. 2025년 이후 연구는 그 장점을 전제로 “어디서 실패하는가”를 더 세밀하게 분해했다.</p>
+          <div class="table-wrap" role="region" aria-label="LFM 및 Mamba 연구 흐름" tabindex="0"><table><caption>배경에서 오늘의 새 근거까지</caption><thead><tr><th scope="col">시점</th><th scope="col">연구·자료</th><th scope="col">핵심 이동</th><th scope="col">자료 상태</th></tr></thead><tbody>
+            <tr><td>2023-12 / 2024</td><td>Mamba</td><td>선택적 상태와 hardware-aware scan</td><td>2024년 이전 원논문 · 배경</td></tr>
+            <tr><td>최초 2024 / ICLR 2025</td><td>Samba</td><td>SSM + sliding-window attention</td><td>학회 2025, 최초 공개 2024 병기</td></tr>
+            <tr><td>2025</td><td>LFM2 Technical Report</td><td>hardware-in-the-loop 탐색, gated short convolution + 일부 GQA, Top-K distillation·curriculum·post-training</td><td>arXiv 기술보고서 · 2025-11-28 v1</td></tr>
+            <tr><td>2025</td><td>Hybrid analysis · MemMamba · theory papers</td><td>attention 배치, 회수·상태 추적, 음의 고유값, 계산 한계</td><td>arXiv/ICLR/PMLR 혼합</td></tr>
+            <tr><td>2026-03</td><td>Mamba-3</td><td>exponential-trapezoidal discretization, complex states, MIMO</td><td>ICLR 2026 · 2026-03-16 v1</td></tr>
+            <tr><td>2026-11</td><td>cuDNN · MS3M · DA-Mamba</td><td>실제 커널, 다중 시간척도 기억, 운영 시스템</td><td>세 편 모두 arXiv v1</td></tr>
+          </tbody></table></div>
+          <h3>기억과 상태 추적은 같은 과제가 아니다</h3>
+          <p>“needle을 나중에 정확히 꺼내는 것”은 addressable retrieval이고, “지금까지의 parity·counter·환경 상태를 갱신하는 것”은 state tracking이다. 전자는 특정 과거 증거를 보존해야 하고, 후자는 전이 규칙을 안정적으로 누적해야 한다. 음의 고유값·구조화 전이에 관한 2025 연구는 후자의 표현력 한계를 겨냥한다. MemMamba나 MS3M의 attention 결합은 전자의 회수 경로를 보강한다.</p>
+          <h3>LFM2와 오늘의 커널 논문은 같은 모델 주장이 아니다</h3>
+          <p>LFM2는 short convolution과 GQA를 결합한 Liquid AI의 hybrid backbone이다. 오늘의 cuDNN 논문은 Mamba-2 및 delta-rule linear attention의 Blackwell 학습 커널이다. 둘은 모두 hardware co-design을 중시하지만 <strong>구조도, 계보도, 실험 대상도 다르다</strong>. GQA는 KV cache의 상수를 낮출 뿐 길이에 따른 선형 증가를 없애지 않는다.</p>
+          <div class="interpret-box"><span class="box-title">INTERPRETATION · 종합</span>연구의 초점은 <mark class="hl hl-blue" data-importance="보충" title="중요도 3 · 보충">“연산량이 선형인가”에서 “어떤 정보를 어느 시간척도에 남기고, 어떤 커널과 외부 메모리로 회수하며, 실제 업무에서 어떻게 복구하는가”</mark>로 이동한다.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay-part" id="challenges">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">06</div><div><div class="part-label">CHALLENGES</div><h2>세 논문이 해소한 병목과 새로 드러낸 병목</h2><p class="kicker">capacity · numerics · occupancy · drift · attribution</p></div></div>
+        <div class="essay-measure">
+          <div class="grid-2">
+            <article class="mini"><h3>① 장거리 정확 회수 vs 압축</h3><p>상태는 고정 크기여도 정보 수요는 계속 늘어난다. MS3M의 다중 해상도는 충돌을 완화하지만, 각 scale 역시 유한하며 외부 textual semantics가 없다.</p></article>
+            <article class="mini"><h3>② 기억 vs 상태 추적</h3><p>잘 압축된 요약이 정확한 특정 증거 회수를 보장하지 않는다. 합성 parity 성공이 agent의 근거 회수·도구 사용 성공률로 이어지는지도 미확인이다.</p></article>
+            <article class="mini"><h3>③ 저정밀 누적 오차</h3><p>cuDNN 논문은 BF16 input과 FP32 state를 쓴다. Neumann series 중간값의 조합적 증가와 16-bit operand rounding 문제 때문에 blockwise inverse를 설계했다. INT8/FP8 장기 안정성은 별도 문제다.</p></article>
+            <article class="mini"><h3>④ 훈련 길이 밖 일반화</h3><p>짧은 학습 이력에서 잘 맞은 gate가 훨씬 긴 세션에서도 같은 망각률·수치 안정성을 유지한다는 보장은 없다.</p></article>
+            <article class="mini"><h3>⑤ 효과 귀속</h3><p>DA-Mamba는 1,000배 augmentation, bidirectional Mamba, 1D convolution을 함께 쓴다. 데이터 확대·구조·학습 recipe의 효과를 완전히 분리하기 어렵다.</p></article>
+            <article class="mini"><h3>⑥ 이론–커널–지연 격차</h3><p>GB200 최대 speedup을 CPU·NPU·이전 GPU에 옮길 수 없다. 작은 B×H, variable length, kernel launch, 전후 projection까지 포함한 p95가 필요하다.</p></article>
+          </div>
+          <div class="warning-box"><span class="box-title">ESSENTIAL LIMITATION · DA-Mamba</span>논문은 영국 농장의 chamber 측정과 closed-loop fine-tuning 구조를 설명하지만, <mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">보고된 실험·평가는 공개 Zenodo 데이터만 사용했고 새 현장 데이터는 분석에 사용하지 않았다</mark>. 따라서 “현장 배포 구조가 있다”와 “현장 일반화가 검증되었다”를 구분해야 한다.</div>
+          <div class="warning-box"><span class="box-title">ESSENTIAL LIMITATION · cuDNN</span>결과는 GB200 Blackwell, BF16 inputs, 특정 head dimensions·batch·sequence sweeps, device-time 기준이다. end-to-end model latency, p95, 에너지, CPU/NPU, inference decode 전체를 직접 입증하지 않는다. 또한 논문 커널은 training forward/backward 범위다.</div>
+          <div class="warning-box"><span class="box-title">ESSENTIAL LIMITATION · MS3M</span>6개 TKG benchmark에서 강한 저자 보고 결과와 3-seed 검정을 제시하지만, history length 32, 4 scales, fixed coarsening ρ=2의 설정이다. 외부 텍스트·멀티모달 증거와 adaptive scale은 아직 없다.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay-part" id="questions">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">07</div><div><div class="part-label">RESEARCH QUESTIONS</div><h2>다음 실험은 무엇을 분리해 물어야 하는가</h2><p class="kicker">from aggregate score to causal engineering questions</p></div></div>
+        <div class="essay-measure">
+          <ol class="question-list">
+            <li><strong>동일한 recurrent-state bytes에서 무엇을 기억해야 하는가?</strong> 최근 사건, 장기 레짐, 반복 습관, 외부 증거 포인터를 분리했을 때 task별 최적 배분은 무엇인가?</li>
+            <li><strong>최소 attention 비중과 최적 배치는 어디인가?</strong> full attention, sliding window, query-conditioned retrieval를 몇 층·어느 scale·어느 token에서 써야 근거 회수율이 유지되는가?</li>
+            <li><strong>표현력과 병렬 학습의 균형은?</strong> 음의·복소 고유값, MIMO, delta-rule editing이 state-tracking 표현력을 높일 때 scan·chunk·inverse 비용은 어떻게 변하는가?</li>
+            <li><strong>저정밀 장기 안정성은?</strong> FP32 state/BF16 input을 FP16·FP8·INT8 state로 낮출 때 horizon별 오차와 reset 빈도는 어떻게 증가하는가?</li>
+            <li><strong>합성 state-tracking과 실제 agent 성공률의 상관은?</strong> parity·counter 점수, temporal KG Hits@1, 장기 세션 도구사용·근거 인용 성공률 사이에 예측 가능한 관계가 있는가?</li>
+            <li><strong>실제 단말의 성공 작업당 에너지는?</strong> token/s가 아니라 성공한 계획·정확 회수·복구 완료 한 건당 Joule과 p95를 어떻게 표준화할 것인가?</li>
+          </ol>
+          <div class="open-box"><span class="box-title">OPEN QUESTION · 공정 비교</span>동일 학습 데이터·token budget·parameter count·quantization·context length·batch·hardware·compiler를 고정하고도 hybrid가 순수 SSM 또는 attention보다 일관되게 우수한가? 현재 문헌은 이 조건을 한 번에 맞추는 경우가 드물다.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay-part" id="methods">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">08</div><div><div class="part-label">APPROACHES · METHODS</div><h2>커널·기억·배포를 하나의 증거표로 읽기</h2><p class="kicker">filter by research layer · preserve conditions and limitations</p></div></div>
+        <div class="essay-measure">
+          <p>아래 표는 서열표가 아니다. 서로 다른 질문·데이터·하드웨어를 다루므로 한 지표로 순위를 매길 수 없다. 검색과 유형 필터는 읽기 보조일 뿐이며, 모든 수치는 각 논문의 저자 보고값이다.</p>
+        </div>
+        <section data-research-table aria-label="새 연구와 배경 연구 비교">
+          <div class="interactive-controls" data-interactive-controls hidden>
+            <label>논문 검색<input type="search" data-table-search placeholder="제목·방법·한계 검색"></label>
+            <label>연구 층<select data-table-category><option value="">전체</option><option value="operator">연산자·커널</option><option value="memory">기억·회수</option><option value="deployment">배포·응용</option><option value="background">배경·통합</option></select></label>
+            <button type="button" data-table-reset>초기화</button><output data-table-count aria-live="polite" aria-label="표시 행 수"></output>
+          </div>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="LFM 및 Mamba 연구 비교표 가로 스크롤">
+            <table><caption>오늘의 새 근거와 기존 지식의 통합 비교</caption><thead><tr>
+              <th scope="col">연구 <span data-interactive-controls hidden><button class="sort-btn" type="button" data-sort="text" aria-label="연구명 정렬">정렬</button></span></th><th scope="col">핵심 방법</th><th scope="col">저자 보고 결과</th><th scope="col">조건·제한</th><th scope="col">최초 공개 / 발표</th>
+            </tr></thead><tbody>
+              <tr data-category="operator"><td>cuDNN Linear Attention</td><td>persistent fused FWD/BWD, FP32 state, intra-card CP, split-dv/split-K, transform fusion</td><td>Mamba-2 FWD 최대 15.9× vs FLA, 4.2× vs mamba_ssm; BWD 최대 6.9×, 5.5×</td><td>GB200·BF16·device-time·특정 shapes; training kernels, end-to-end/p95/energy 아님</td><td>2026-11-26 v1 / 학회 미기재</td></tr>
+              <tr data-category="memory"><td>MS3M</td><td>parameter-free mask-aware pyramid, scale별 diagonal selective SSM, query attention, recurrence-calibrated open-space generation</td><td>6 datasets 모두 Hits@1 선두, 5개 MRR 선두; novel entity MRR 최대 +32.1% 상대 향상</td><td>RTX 4090, 3 seeds, L=32, K=4, ρ=2; structured quadruples만 사용</td><td>2026-11-27 v1 / 학회 미기재</td></tr>
+              <tr data-category="deployment"><td>DA-Mamba 확장판</td><td>1,000× augmentation, bidirectional Mamba + 1D conv, FastAPI/K3S microservice, provenance와 field feedback 설계</td><td>single-step RMSE 최대 12.0%, MAE 25.8%; multi-step RMSE 2.0%, MAE 4.8% 개선</td><td>RTX 4060; 공개 6-chamber 데이터. UK field data는 보고 평가에 미사용, extreme peaks 미해결</td><td>2026-11-26 v1 / 선행 2025 IEEE INDIN</td></tr>
+              <tr data-category="background"><td>LFM2 Technical Report</td><td>hardware-in-the-loop search, gated short convolution + 일부 GQA, Top-K distillation, curriculum/post-training</td><td>CPU 중심 장치 효율과 모델 품질에 대한 저자 보고</td><td>LFM2 구조를 모든 LFM 세대에 소급 금지; attention 층 때문에 전체 O(1) memory 아님</td><td>2025-11-28 v1 / 공식 연구색인 2025-12-01</td></tr>
+              <tr data-category="background"><td>Mamba-3</td><td>exponential-trapezoidal discretization, complex state, MIMO</td><td>state-tracking·language modelling 개선에 대한 저자 보고</td><td>모든 task/hardware에서 우월하다는 근거 아님</td><td>2026-03-16 v1 / ICLR 2026</td></tr>
+              <tr data-category="memory"><td>Samba · hybrid studies · MemMamba</td><td>SSM + sliding-window/full attention, sequential/parallel 배치, paraphrase data, cross-layer/token memory attention</td><td>회수와 품질–효율 균형 개선에 대한 개별 보고</td><td>attention 비중·데이터·증류 효과가 혼재; 공정 비교 필요</td><td>Samba 최초 2024·ICLR 2025; 나머지 2025</td></tr>
+            </tbody></table>
+          </div>
+        </section>
+        <div class="essay-measure">
+          <h3>cuDNN: 알고리즘과 GPU 형상의 공동설계</h3>
+          <p>저자들은 chunked recurrence의 forward/backward 전체를 pass당 하나의 persistent kernel로 묶고, 상태를 sequence 전체 동안 FP32 tensor memory에 둔다. 작은 <span class="mono">B×H</span>에서는 하나의 (batch, head)당 한 CTA만으로 GB200의 152 SM을 채우지 못하므로, sequence segment를 병렬화하거나 value dimension을 나눈다. 길이가 길수록 summary·chain overhead가 amortize되지만, 이 이점 역시 shape-dependent다.</p>
+          <h3>MS3M: 단일 기억률을 다중 시간척도로 분해</h3>
+          <p>같은 causal history를 fine event stream과 coarse regime로 만들고, 각 scale에서 retention·write·readout gate를 입력으로부터 생성한다. 그 뒤 relation-conditioned fusion과 masked query attention으로 필요한 기억을 꺼낸다. 반복 사실은 frequency·recency prior로 보정하되, open-space generator를 남겨 novel tail을 막지 않는다. <mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">압축 상태와 필요한 구간 attention을 결합하는 실증적 예</mark>다.</p>
+          <h3>DA-Mamba: 모델을 운영 경로에 넣되 검증 경계를 유지</h3>
+          <p>FastAPI stateless endpoint, Pydantic schema, model version·data snapshot hash, K3S horizontal scaling, Spring Boot orchestration, message queue, MongoDB provenance까지 설명한다. 이는 좋은 운영 설계 단서다. 그러나 자동 재학습이 곧 안전한 재학습은 아니다. validation gate, shadow evaluation, rollback, 지역별 성능 감시가 추가되어야 한다.</p>
+          <details><summary>세 논문의 결과를 직접 비교하면 안 되는 이유</summary><p>cuDNN은 kernel device time, MS3M은 temporal KG ranking, DA-Mamba는 N₂O regression을 측정한다. 데이터·목표·하드웨어·정밀도·배치·문맥길이가 모두 다르므로 수치의 크기를 같은 축에서 비교할 수 없다. 공통 의미는 “상태 모델의 효율·기억·배포를 실제 조건과 함께 보고해야 한다”는 방법론적 요구다.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay-part" id="applications">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">09</div><div><div class="part-label">KEY APPLICATIONS</div><h2>상태는 어디에서 실제 가치를 만드는가</h2><p class="kicker">on-device assistants · temporal intelligence · streaming operations · Physical AI</p></div></div>
+        <div class="essay-measure">
+          <div class="grid-2">
+            <article class="mini"><h3>온디바이스 텍스트·음성·비전 보조</h3><p>긴 세션을 고정 상태로 처리하고, 필요한 구간만 attention 또는 외부 근거 메모리로 회수하면 latency·privacy·battery 예산을 동시에 다룰 수 있다. 단, mixed attention의 KV 비용은 남는다.</p></article>
+            <article class="mini"><h3>로컬 RAG와 시간 지식 그래프</h3><p>MS3M처럼 최근 trigger, 장기 regime, 반복 habit을 분리하면 단일 recency window보다 풍부한 검색 후보를 만들 수 있다. 최종 답변에는 원문 증거 링크와 갱신 시점을 보존해야 한다.</p></article>
+            <article class="mini"><h3>스트리밍 분석과 농업 운영</h3><p>기상·토양·관리 이벤트를 연속적으로 갱신하고, 예측·의사결정·현장 관측을 provenance와 함께 연결한다. DA-Mamba는 이 운영 경로를 구체적으로 보여준다.</p></article>
+            <article class="mini"><h3>로봇·설비 고수준 계획</h3><p>센서 상태 추적과 반복 업무 맥락을 압축한 뒤, 이상 징후나 불확실성이 커질 때 외부 메모리와 안전 플래너를 호출하는 구조가 가능하다.</p></article>
+          </div>
+          <div class="proposal-box"><span class="box-title">PROPOSAL · ETRI / PHYSICAL AI</span><mark class="hl hl-green" data-importance="참고" title="중요도 4 · 참고">센서 상태 추적, 로봇 고수준 계획, 엣지 운영지능은 유망한 연구 제안</mark>이다. 그러나 low-level control의 안정성·충돌 회피·비상정지는 학습된 장기 상태와 분리된 실시간 안전 계층에서 검증해야 한다. 이 글은 Mamba를 저수준 제어기로 바로 투입하자는 제안이 아니다.</div>
+          <h3>적합성 판단의 네 질문</h3>
+          <ul>
+            <li>작업이 정말 긴 이력의 <strong>요약 상태</strong>를 필요로 하는가, 아니면 특정 과거 증거의 정확한 원문 회수가 더 중요한가?</li>
+            <li>실제 배포 하드웨어에서 recurrence kernel과 projection, tokenizer, I/O를 합친 p95가 개선되는가?</li>
+            <li>상태가 오염되었을 때 reset·checkpoint·외부 증거로 복구할 수 있는가?</li>
+            <li>성공 작업당 Joule과 오류복구율이 attention 기준선보다 나은가?</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay-part" id="open-problems">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">10</div><div><div class="part-label">OPEN PROBLEMS</div><h2>남은 문제는 “얼마나 기억하나”보다 “언제 망각을 아나”에 가깝다</h2><p class="kicker">finite capacity · forgetting detection · session drift · fair evaluation</p></div></div>
+        <div class="essay-measure">
+          <h3>과제별 유한 상태의 기억 한계</h3>
+          <p>같은 state bytes라도 algorithmic tracking, factual retrieval, streaming sensor fusion의 정보 요구량은 다르다. 용량 한계를 평균 정확도 하나로 숨기지 말고, retention horizon·collision rate·novel event rate별로 분해해야 한다.</p>
+          <h3>망각 탐지와 장기 세션 reset</h3>
+          <p>모델은 무엇을 잊었는지 직접 보고하지 않는다. 상태 불확실성, 오래된 evidence pointer, sudden contradiction, numerical norm drift를 이용한 <strong>forgetting alarm</strong>이 필요하다. reset은 비용이 아니라 안전 동작으로 취급해야 한다.</p>
+          <h3>재현 가능한 공정 비교</h3>
+          <p>커널 speedup은 library commit, dtype, cache flush, warmup, batch, head, sequence length, checkpoint 정책까지 기록해야 한다. 모델 비교는 동일 tokenizer·데이터·training tokens·parameter/FLOP budget·quantization·hardware를 맞춰야 한다. 그렇지 않으면 architecture·data·distillation·compiler 효과가 섞인다.</p>
+          <h3>실세계 안전성과 한국어 전문업무</h3>
+          <p>TKG와 농업 시계열에서의 개선이 한국어 법률·의료·제조 문서, 다국어 agent, 국내 센서 네트워크에 그대로 이어지는지는 미확인이다. 장기 한국어 지시의 근거 회수, 숫자·단위 보존, 개인정보, 통신 단절, 악의적 상태 오염을 포함한 평가가 필요하다.</p>
+          <div class="open-box"><span class="box-title">OPEN PROBLEM · 상태 오염</span>잘못된 한 토큰이나 센서값이 고정 상태에 오래 남을 때, 이후 출력 전체가 편향될 수 있다. attention은 원문 token을 다시 검사할 수 있지만 압축 상태는 내부 오염의 provenance를 잃기 쉽다. state checkpoint, causal trace, external evidence replay가 필요하다.</div>
+          <div class="open-box"><span class="box-title">OPEN PROBLEM · 자동 재학습</span>DA-Mamba형 closed loop에서 새 현장 데이터가 들어온다고 바로 production 모델을 갱신하면 feedback bias와 silent regression이 생길 수 있다. 데이터 quarantine, canary, regional holdout, human approval, rollback을 포함한 governance가 핵심 연구 문제다.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay-part" id="future">
+      <div class="essay-shell"><div class="part-head"><div class="part-number">11</div><div><div class="part-label">FUTURE DIRECTIONS</div><h2>압축 상태를 혼자 두지 않는 계층형 시스템</h2><p class="kicker">adaptive budgets · evidence memory · runtime selection · staged validation</p></div></div>
+        <div class="essay-measure">
+          <p class="thesis"><mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">가장 설득력 있는 미래 구조는 “압축 상태 + 필요한 구간 attention + 외부 증거 메모리”의 계층형 시스템</mark>이다. 상태는 연속적 맥락과 저비용 업데이트를 담당하고, attention은 충돌 구간을 재검사하며, 외부 메모리는 인용 가능한 원문과 provenance를 보존한다.</p>
+          <div class="grid-3">
+            <article class="mini"><span class="mono">TIER 1</span><h3>Compressed state</h3><p>항상 켜진 저비용 요약. 최근성·레짐·불확실성·오염 신호를 함께 유지한다.</p></article>
+            <article class="mini"><span class="mono">TIER 2</span><h3>Selective attention</h3><p>불확실성·충돌·장기 의존이 감지될 때만 필요한 scale·token 구간을 펼쳐 읽는다.</p></article>
+            <article class="mini"><span class="mono">TIER 3</span><h3>Evidence memory</h3><p>원문·센서 로그·모델 버전·시간을 보존하고 답변 또는 행동의 근거를 재생한다.</p></article>
+          </div>
+          <h3>필요할 때 기억 예산을 늘리는 적응형 설계</h3>
+          <p>모든 입력에 같은 state size와 attention ratio를 쓰지 말고, 예상 정보밀도·novelty·retrieval uncertainty·hardware occupancy를 바탕으로 예산을 조절해야 한다. runtime은 shape별 cuDNN 전략을 고르듯, task별 memory scale과 attention route를 고를 수 있다.</p>
+          <h3>성공 작업당 비용 벤치마크</h3>
+          <div class="table-wrap" role="region" aria-label="제안 벤치마크 지표" tabindex="0"><table><caption>제안: 모델 점수에서 운영 결과로</caption><thead><tr><th scope="col">축</th><th scope="col">필수 지표</th><th scope="col">왜 필요한가</th><th scope="col">실패 시험</th></tr></thead><tbody>
+            <tr><td>효율</td><td>성공 작업당 Joule, p50/p95 latency, peak memory</td><td>token/s 최대치가 tail latency와 energy를 숨기지 않게 함</td><td>작은 batch·긴 context·variable length</td></tr>
+            <tr><td>기억</td><td>근거 회수율, collision/forget rate, horizon별 정확도</td><td>압축 상태의 실제 정보 보존량 측정</td><td>상충 사실·novel entity·훈련 길이 밖 세션</td></tr>
+            <tr><td>복구</td><td>오류복구율, reset 비용, rollback 시간</td><td>오염된 상태가 시스템 실패로 번지는 경로 평가</td><td>state poisoning·센서 spike·모델 버전 불일치</td></tr>
+            <tr><td>현장</td><td>업무 성공률, 근거 적합성, 안전 위반, human override</td><td>합성 benchmark와 실제 운영 사이의 간극 측정</td><td>통신 단절·지역 drift·저자원 edge</td></tr>
+          </tbody></table></div>
+          <div class="proposal-box"><span class="box-title">PROPOSAL · ETRI ON-DEVICE COLLABORATIVE INTELLIGENCE</span>
+            <ol>
+              <li><strong>1단계 공정 비교:</strong> 동일 학습데이터·token budget·quantization·hardware에서 full attention, GQA hybrid, pure SSM, multi-scale SSM을 비교한다.</li>
+              <li><strong>2단계 실패 주입:</strong> state poisoning, sensor dropout, communication loss, delayed evidence, quantization drift를 주입하고 reset·replay·external memory로 복구한다.</li>
+              <li><strong>3단계 장기 실증:</strong> 로봇 고수준 계획·설비 운영지능에서 수일~수개월 세션을 운용하며 성공 작업당 Joule, p95, 근거 회수율, 오류복구율을 측정한다.</li>
+              <li><strong>4단계 안전 경계:</strong> 학습된 상태는 계획·보조에 사용하되 low-level control과 emergency stop은 독립 안전 계층으로 검증한다.</li>
+            </ol>
+          </div>
+          <div class="interpret-box"><span class="box-title">FINAL SYNTHESIS</span>어느 모델도 모든 조건에서 우월하지 않다. cuDNN은 특정 Blackwell 형상에서 recurrence를 빠르게 실행하는 법을, MS3M은 여러 시간척도의 기억을 회수하는 법을, DA-Mamba는 모델을 provenance가 있는 운영 경로에 넣는 법을 보여준다. 다음 돌파구는 이 세 층을 <strong>동일 성공 기준</strong>으로 연결하는 데 있다.</div>
+
+          <h3>References &amp; date audit</h3>
+          <ol class="bibliography">
+            <li><a href="https://arxiv.org/abs/2611.36424">Park et al., “cuDNN Linear Attention: Optimized Mamba-2, GDN, GDP, KDA, and GDN-2 Kernels for NVIDIA GPUs.”</a><span class="source-type">PRIMARY · arXiv v1</span><br><span class="date-audit">최초 공개 2026-11-26 · 개정 없음(v1) · 학회 발표 미기재 · 공식 코드: NVIDIA cudnn-frontend</span></li>
+            <li><a href="https://arxiv.org/abs/2611.37486">Xu et al., “Multi-Scale Selective State-Space Memory for Temporal Knowledge Graph Extrapolation.”</a><span class="source-type">PRIMARY · arXiv v1</span><br><span class="date-audit">최초 공개 2026-11-27 · 개정 없음(v1) · 학회 발표 미기재</span></li>
+            <li><a href="https://arxiv.org/abs/2611.35357">Bi et al., “Data-Augmented State-Space Modelling for Fertiliser-Aware Decision Support in Precision Agricultural Automation.”</a><span class="source-type">PRIMARY · arXiv v1</span><br><span class="date-audit">확장판 최초 공개 2026-11-26 · 개정 없음(v1) · 선행 핵심: 2025 IEEE INDIN, DOI 10.1109/INDIN64977.2025.11279073</span></li>
+            <li><a href="https://arxiv.org/abs/2511.23404">Amini et al., “LFM2 Technical Report.”</a><span class="source-type">OFFICIAL TECHNICAL REPORT</span><br><span class="date-audit">arXiv 최초 공개 2025-11-28 · Liquid AI 연구색인 2025-12-01 · v1</span></li>
+            <li><a href="https://arxiv.org/abs/2603.15569">Dao et al., “Mamba-3: Improved Sequence Modeling using State Space Principles.”</a><span class="source-type">PRIMARY · ICLR 2026</span><br><span class="date-audit">최초 공개 2026-03-16 · v1 · ICLR 2026</span></li>
+            <li><a href="https://proceedings.iclr.cc/paper_files/paper/2025/hash/84a7fc24ed52e8eff514c33e8ac76ea3-Abstract-Conference.html">Ren et al., “Samba: Simple Hybrid State Space Models for Efficient Unlimited Context Language Modeling.”</a><span class="source-type">OFFICIAL PROCEEDINGS</span><br><span class="date-audit">최초 공개 2024 · ICLR 2025</span></li>
+            <li><a href="https://arxiv.org/abs/2510.26912">“Understanding and Enhancing Mamba-Transformer Hybrids.”</a><span class="source-type">PRIMARY · arXiv</span><br><span class="date-audit">최초 공개 2025 · 최신 arXiv 버전은 링크에서 확인</span></li>
+            <li><a href="https://arxiv.org/abs/2510.03279">“MemMamba.”</a><span class="source-type">PRIMARY · arXiv</span><br><span class="date-audit">최초 공개 2025 · 최신 arXiv 버전은 링크에서 확인</span></li>
+            <li><a href="https://proceedings.mlr.press/v280/chen25b.html">Chen et al., “The Computational Limits of State-Space Models and Mamba.”</a><span class="source-type">OFFICIAL PROCEEDINGS · 2025</span></li>
+            <li><a href="https://proceedings.iclr.cc/paper_files/paper/2025/hash/5a0ce3abb720b740419e193c87afd080-Abstract-Conference.html">Grazzi et al., “Unlocking State-Tracking in Linear RNNs Through Negative Eigenvalues.”</a><span class="source-type">OFFICIAL PROCEEDINGS</span><br><span class="date-audit">최초 공개 2024 · ICLR 2025</span></li>
+            <li><a href="https://arxiv.org/abs/2508.07395">“Parity Requires Unified Input Dependence and Negative Eigenvalues in SSMs.”</a><span class="source-type">PRIMARY · arXiv 2025</span></li>
+            <li><a href="https://arxiv.org/abs/2505.17761">“Structured Linear CDEs.”</a><span class="source-type">PRIMARY · arXiv 2025</span></li>
+            <li><a href="https://arxiv.org/abs/2312.00752">Gu &amp; Dao, “Mamba: Linear-Time Sequence Modeling with Selective State Spaces.”</a><span class="source-type">BACKGROUND · PRE-2025 ORIGINAL</span><br><span class="date-audit">최초 공개 2023-12 · 2024년 이전 원논문으로 배경 표기</span></li>
+            <li><a href="https://www.liquid.ai/research">Liquid AI Research index.</a><span class="source-type">OFFICIAL CORPORATE INDEX · NOT A PAPER</span><br><span class="date-audit">2026-12-01 재확인 · 최신 항목 #54, 2026-10-27</span></li>
+            <li><a href="https://www.liquid.ai/blog/lfm3">Liquid AI, “Introducing LFM3.”</a><span class="source-type">OFFICIAL PRODUCT ANNOUNCEMENT · NOT A PAPER</span><br><span class="date-audit">발표 2026-10-27 · 논문 실험과 구분</span></li>
+          </ol>
+          <p class="date-audit">조사 범위: 2025-01-01—2026-12-01 KST. 실행일 이후 자료는 배제했다. 실험 수치는 모두 저자 보고값이며, 비교모델·하드웨어·문맥·정밀도·배치 조건이 확인된 범위에서 함께 표기했다.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer"><div class="essay-shell"><strong>Where the State Meets the System</strong><br>foundation models · machine learning · published 2026-12-01 KST<br><span>후속 게시 원칙: 의미 있는 새 논문·개정·검증 결과가 있을 때만 기존 지식과 통합한다.</span></div></footer>
+
+  <script>
+  (function(){
+    var progress=document.querySelector('[data-reading-progress]');
+    if(progress){progress.hidden=false;var updateProgress=function(){var doc=document.documentElement;var max=doc.scrollHeight-doc.clientHeight;progress.value=max>0?Math.min(100,Math.max(0,window.scrollY/max*100)):0;};updateProgress();addEventListener('scroll',updateProgress,{passive:true});addEventListener('resize',updateProgress);}
+    var nav=document.querySelector('[data-section-nav]');
+    if(nav){var links=Array.from(nav.querySelectorAll('a'));var sections=links.map(function(a){return document.querySelector(a.getAttribute('href'));}).filter(Boolean);if('IntersectionObserver' in window){var observer=new IntersectionObserver(function(entries){entries.forEach(function(entry){if(entry.isIntersecting){links.forEach(function(a){a.removeAttribute('aria-current');});var active=nav.querySelector('a[href="#'+entry.target.id+'"]');if(active){active.setAttribute('aria-current','true');}}});},{rootMargin:'-22% 0px -66% 0px',threshold:0});sections.forEach(function(section){observer.observe(section);});}}
+    document.querySelectorAll('[data-research-table]').forEach(function(wrapper){
+      var controls=wrapper.querySelector('[data-interactive-controls]');var rows=Array.from(wrapper.querySelectorAll('tbody tr'));var tbody=wrapper.querySelector('tbody');var search=wrapper.querySelector('[data-table-search]');var category=wrapper.querySelector('[data-table-category]');var count=wrapper.querySelector('[data-table-count]');var reset=wrapper.querySelector('[data-table-reset]');var original=rows.slice();
+      wrapper.querySelectorAll('[data-interactive-controls]').forEach(function(el){el.hidden=false;});
+      function filter(){var q=(search.value||'').trim().toLocaleLowerCase('ko');var cat=category.value;var shown=0;rows.forEach(function(row){var ok=(!q||row.textContent.toLocaleLowerCase('ko').indexOf(q)>-1)&&(!cat||row.dataset.category===cat);row.hidden=!ok;if(ok)shown++;});count.textContent=shown+' / '+rows.length;}
+      search.addEventListener('input',filter);category.addEventListener('change',filter);reset.addEventListener('click',function(){search.value='';category.value='';original.forEach(function(row){tbody.appendChild(row);row.hidden=false;});wrapper.querySelectorAll('[data-sort]').forEach(function(btn){btn.removeAttribute('data-direction');btn.closest('th').removeAttribute('aria-sort');});filter();search.focus();});filter();
+      wrapper.querySelectorAll('[data-sort]').forEach(function(btn){btn.addEventListener('click',function(){var th=btn.closest('th');var idx=Array.from(th.parentElement.children).indexOf(th);var dir=btn.dataset.direction==='asc'?'desc':'asc';btn.dataset.direction=dir;wrapper.querySelectorAll('th').forEach(function(h){h.removeAttribute('aria-sort');});th.setAttribute('aria-sort',dir==='asc'?'ascending':'descending');rows.sort(function(a,b){var av=a.children[idx].textContent.trim();var bv=b.children[idx].textContent.trim();return dir==='asc'?av.localeCompare(bv,'ko'):bv.localeCompare(av,'ko');}).forEach(function(row){tbody.appendChild(row);});});});
+    });
+  })();
+  </script>
+</body>
+</html>
+
