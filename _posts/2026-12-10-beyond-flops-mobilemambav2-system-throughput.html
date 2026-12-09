@@ -1,0 +1,679 @@
+---
+layout: null
+title: "Beyond FLOPs: MobileMambaV2 and the System Cost of Visual State-Space Models"
+date: 2026-12-10
+categories: [artificial intelligence]
+tags: [foundation models, machine learning]
+---
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="MobileMambaV2를 중심으로 Visual Mamba의 정확도, 처리량, 증류, 로봇 평가를 시스템 관점에서 분석한 2026년 LFM·Mamba 연구 후속 리뷰">
+<title>Beyond FLOPs: MobileMambaV2 and the System Cost of Visual State-Space Models</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&amp;family=Spectral:ital,wght@0,400;0,700;1,400&amp;family=IBM+Plex+Sans+KR:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+/* Embed before opening-summary-diagram.css and importance-highlighting.css. */
+.research-essay {
+  --paper: #edf0f4; --paper2: #f7f9fb; --paper-2: #f7f9fb;
+  --ink: #10151f; --ink2: #2a3243; --muted: #5d6879; --hair: #c6cfda;
+  --b1: #a63446; --b2: #c2681c; --b3: #8e7a12; --b4: #2f7a55;
+  --b5: #1e6e8c; --b6: #35509b; --b7: #6b3f9e; --hue: var(--b6);
+  --disp: 'Gowun Batang', 'Spectral', 'Noto Serif KR', Batang, Georgia, serif;
+  --lat: 'Spectral', Georgia, serif;
+  --body: 'IBM Plex Sans KR', 'IBM Plex Sans', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --measure: 73ch;
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 17px/1.86 var(--body); letter-spacing: -.012em;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+.research-essay *, .research-essay *::before, .research-essay *::after { box-sizing: border-box; }
+.research-essay :is(h1,h2,h3,.lede) { font-family: var(--disp); }
+.research-essay h1 { font-size: clamp(34px,5.2vw,59px); line-height: 1.2; letter-spacing: -.035em; }
+.research-essay h2 { font-size: clamp(29px,4.2vw,44px); line-height: 1.3; }
+.research-essay h3 { font-size: clamp(23px,2.6vw,27px); line-height: 1.42; }
+.research-essay .deck { font: italic 400 clamp(18px,2vw,24px)/1.5 var(--lat); color: var(--muted); }
+.research-essay .lede { font-size: clamp(20px,2.5vw,24px); line-height: 1.75; }
+.research-essay :is(.eyebrow,.part-no,.technical-label,.meta) { font: 400 12px/1.6 var(--mono); letter-spacing: .1em; color: var(--muted); }
+.research-essay :is(code,pre) { font-family: var(--mono); }
+.research-essay .essay-shell { max-width: 1180px; margin-inline: auto; padding-inline: 24px; }
+.research-essay .measure { max-width: var(--measure); margin-inline: auto; }
+.research-essay .table-viewport { max-width: 100%; overflow-x: auto; }
+.research-essay a:focus-visible { outline: 3px solid var(--b6); outline-offset: 3px; }
+.research-essay .editorial-svg { display: block; width: 100%; height: auto; font-family: var(--body); }
+.research-essay .editorial-svg .node { fill: var(--paper2); stroke: var(--hair); stroke-width: 1.5; }
+.research-essay .editorial-svg .edge { fill: none; stroke: var(--b6); stroke-width: 2; }
+.research-essay .editorial-svg .node-label { fill: var(--ink); font: 500 18px var(--body); }
+.research-essay .editorial-svg .tech-label { fill: var(--ink2); font: 400 16px var(--mono); }
+.research-essay .editorial-svg .diagram-note { fill: var(--muted); font: 400 16px var(--body); }
+@media(max-width:560px) {
+  .research-essay { font-size: 16px; }
+  .research-essay .essay-shell { padding-inline: 18px; }
+}
+@media(prefers-reduced-motion:reduce) { .research-essay { scroll-behavior: auto; } }
+
+/* Reference-inspired editorial defaults; scope avoids leaking into site chrome. */
+.research-essay {
+ --paper:#edf0f4; --paper2:#f7f9fb; --paper-2:var(--paper2); --ink:#10151f;
+ --ink2:#2a3243; --muted:#5d6879; --hair:#c6cfda;
+ --b1:#a63446; --b2:#c2681c; --b3:#8e7a12; --b4:#2f7a55;
+ --b5:#1e6e8c; --b6:#35509b; --b7:#6b3f9e; --hue:var(--b6);
+ --disp:"Gowun Batang","Spectral","Batang",serif;
+ --lat:"Spectral",Georgia,serif;
+ --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+ --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+ margin:0; background:var(--paper); color:var(--ink);
+ font:400 17px/1.86 var(--body); letter-spacing:-.012em;
+ word-break:keep-all; overflow-wrap:anywhere;
+}
+.research-essay *, .research-essay *::before, .research-essay *::after {box-sizing:border-box}
+.research-essay .essay-shell {max-width:1180px; margin-inline:auto; padding-inline:28px}
+.research-essay .essay-measure {max-width:73ch; margin-inline:auto}
+.research-essay .essay-hero {padding-block:80px 48px}
+.research-essay h1,.research-essay h2,.research-essay h3 {font-family:var(--disp); font-weight:700; letter-spacing:-.03em}
+.research-essay h1 {font-size:clamp(34px,5.2vw,59px); line-height:1.17; margin:0 0 20px}
+.research-essay h2 {font-size:clamp(29px,4.2vw,44px); line-height:1.26}
+.research-essay h3 {font-size:clamp(24px,2.6vw,27px); line-height:1.4}
+.research-essay p {margin:0 0 18px}
+.research-essay .essay-subtitle {font:italic 400 clamp(17px,2vw,23px)/1.5 var(--lat); color:var(--muted)}
+.research-essay .essay-lede {font:400 clamp(20px,2.5vw,23px)/1.72 var(--disp)}
+.research-essay .essay-eyebrow,.research-essay .essay-part-number {font:600 12px/1.6 var(--mono); letter-spacing:.12em; color:var(--hue)}
+.research-essay .essay-part {padding-block:64px 32px; border-top:1px solid var(--hair)}
+.research-essay .essay-part-band {display:flex; gap:4px; margin-bottom:18px}
+.research-essay .essay-part-band i {flex:1; height:3px; background:var(--hair)}
+.research-essay .essay-part-band .on {background:var(--hue)}
+.research-essay a {color:var(--b6); text-underline-offset:3px}
+.research-essay :focus-visible {outline:2px solid var(--b6); outline-offset:4px}
+.research-essay code,.research-essay pre {font-family:var(--mono)}
+.research-essay pre {max-width:100%; overflow:auto}
+.research-essay .essay-diagram {margin:30px 0}
+.research-essay .diagram-viewport {max-width:100%; overflow-x:auto; padding:18px; border:1px solid var(--hair); background:var(--paper2)}
+.research-essay .essay-diagram svg {display:block; width:100%; height:auto; min-width:var(--diagram-min-width,0px)}
+.research-essay .diagram-node {fill:var(--paper2); stroke:var(--hair); stroke-width:1.5}
+.research-essay .diagram-edge {fill:none; stroke:var(--hue); stroke-width:1.7}
+.research-essay .diagram-label {font-family:var(--body); font-size:16px; fill:var(--ink)}
+.research-essay .diagram-taxonomy {font-family:var(--mono); font-size:14px; fill:var(--muted)}
+.research-essay .diagram-symbol {font-family:var(--lat); font-size:24px; fill:var(--ink)}
+.research-essay figcaption {font-size:14px; line-height:1.75; color:var(--muted); margin-top:12px}
+@media(max-width:560px) {
+ .research-essay {font-size:16px}
+ .research-essay .essay-shell {padding-inline:20px}
+ .research-essay .essay-hero {padding-block:52px 36px}
+ .research-essay .diagram-viewport {padding:10px}
+}
+@media print {
+ .research-essay {background:white; color:#10151f}
+ .research-essay .diagram-viewport {overflow:visible}
+ .research-essay .essay-diagram svg {min-width:0}
+}
+
+.opening-summary-diagram {
+  max-width: 1100px;
+  margin: 2rem auto 1.5rem;
+  color: var(--ink, #14202e);
+}
+.opening-summary-diagram .diagram-viewport {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--hair, #c6cfda);
+  background: var(--paper-2, var(--paper2, #f7f9fb));
+}
+.opening-summary-diagram .diagram-viewport:focus-visible {
+  outline: 3px solid var(--b6, #35509b);
+  outline-offset: 4px;
+}
+.opening-summary-diagram svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* Raise this variable only when needed to keep this figure's labels legible. */
+  min-width: var(--diagram-min-width, 0px);
+  font-family: inherit;
+}
+.opening-summary-diagram figcaption {
+  margin: .8rem 0 0;
+  font-size: .85rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.opening-summary-diagram .diagram-summary {
+  margin: .45rem 0 0;
+  font-size: .85rem;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.opening-summary-diagram[data-diagram-theme="dark"] {
+  color: #e8eef4;
+}
+.opening-summary-diagram[data-diagram-theme="dark"] .diagram-viewport {
+  background: #f7f9fb;
+  border-color: #66778b;
+}
+@media print {
+  .opening-summary-diagram {
+    break-inside: avoid;
+    color: #14202e;
+  }
+  .opening-summary-diagram .diagram-viewport {
+    overflow: visible;
+  }
+  .opening-summary-diagram svg {
+    min-width: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+/* Importance, highest to lowest: pink, yellow, blue, green. */
+mark.hl {
+  --hl-color: rgba(255, 221, 74, .42);
+  display: inline;
+  color: inherit;
+  background-color: transparent;
+  background-image: linear-gradient(176deg,
+    transparent 0 56%, var(--hl-color) 56% 89%, transparent 89% 100%);
+  padding: 0 .06em;
+  font: inherit;
+  line-height: inherit;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+mark.hl.hl-pink { --hl-color: rgba(255, 126, 166, .38); }
+mark.hl.hl-yellow { --hl-color: rgba(255, 221, 74, .42); }
+mark.hl.hl-blue { --hl-color: rgba(91, 169, 255, .32); }
+mark.hl.hl-green { --hl-color: rgba(81, 196, 143, .30); }
+[data-highlight-theme="dark"] mark.hl.hl-pink { --hl-color: rgba(255, 126, 166, .25); }
+[data-highlight-theme="dark"] mark.hl.hl-yellow { --hl-color: rgba(255, 221, 74, .24); }
+[data-highlight-theme="dark"] mark.hl.hl-blue { --hl-color: rgba(91, 169, 255, .25); }
+[data-highlight-theme="dark"] mark.hl.hl-green { --hl-color: rgba(81, 196, 143, .23); }
+.hl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .55rem 1rem;
+  margin: 1.5rem 0;
+  font-size: .82rem;
+  line-height: 1.8;
+}
+.hl-legend-label { font-weight: 600; }
+.hl-legend small { flex-basis: 100%; font-size: inherit; }
+@media print {
+  mark.hl {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+@media (forced-colors: active) {
+  mark.hl {
+    background-image: none;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+  }
+}
+
+/* Embed after the existing editorial styles; inherit their fonts and palette. */
+.research-essay [hidden] { display: none !important; }
+.research-essay [data-reading-progress] { position: fixed; top: 0; left: 0; width: 100%; height: 4px; z-index: 100; accent-color: #25636b; }
+.research-essay [data-section-nav] { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.research-essay [data-section-nav] [aria-current] { font-weight: 700; text-decoration-thickness: .2em; text-underline-offset: .25em; }
+.research-essay section[id] { scroll-margin-top: 1.5rem; }
+.research-essay .interactive-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 1rem 0; }
+.research-essay .interactive-controls label { display: grid; gap: .3rem; max-width: 100%; }
+.research-essay :is(button, input, select) { font: inherit; color: inherit; max-width: 100%; }
+.research-essay :is(button, input, select, summary) { min-height: 44px; }
+.research-essay :is(button, input, select) { border: 1px solid #818b8d; border-radius: .4rem; padding: .45rem .7rem; background: #fff; color: #1d292d; }
+.research-essay :is(button, summary) { cursor: pointer; }
+.research-essay :is(button, a, input, select, summary):focus-visible { outline: 3px solid #156c85; outline-offset: 3px; }
+.research-essay .table-scroll { max-width: 100%; overflow-x: auto; }
+.research-essay details { border-block-start: 1px solid #aab4b6; padding: .7rem 0; }
+.research-essay summary { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .research-essay, .research-essay * { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+@media print {
+  .research-essay [data-reading-progress], .research-essay [data-interactive-controls], .research-essay [data-diagram-target] { display: none !important; }
+  .research-essay [data-research-table] tbody tr[hidden] { display: table-row !important; }
+  .research-essay details::details-content { content-visibility: visible; display: block; }
+  .research-essay details > * { display: block; }
+  .research-essay .table-scroll { overflow: visible; }
+}
+
+:root{--paper:#edf0f4;--surface:#f7f9fb;--ink:#10151f;--muted:#5d6879;--line:#c6cfda;--teal:#1e6e8c;--blue:#35509b}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink)}
+a{color:#174f78;text-underline-offset:.18em}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #e678a0;outline-offset:3px}
+.essay-shell{max-width:1180px;margin:0 auto;padding:0 30px 80px}.essay-measure{max-width:79ch;margin-inline:auto}
+.site-strip{display:flex;justify-content:space-between;gap:20px;border-bottom:1px solid var(--line);padding:18px 0;font:600 11px/1.4 "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase}
+.essay-hero{padding:76px 0 34px}.essay-eyebrow{font:600 12px/1.5 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--teal)}
+h1{max-width:980px;margin:.35em 0 .32em;font:700 clamp(2.3rem,6vw,4.8rem)/1.06 "Spectral","Gowun Batang",serif;letter-spacing:-.035em}
+.essay-subtitle{max-width:850px;margin:0;font:italic 400 clamp(1.1rem,2.4vw,1.45rem)/1.6 "Spectral","Gowun Batang",serif;color:#2a3243}
+.hero-meta{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:25px;color:var(--muted);font:500 11px/1.6 "IBM Plex Mono",monospace;text-transform:uppercase}
+.central-question{margin:40px auto 24px;padding:26px 28px;border-left:5px solid var(--teal);background:#f7f9fb;font:400 1.3rem/1.7 "Gowun Batang",serif}
+.section-nav{position:sticky;top:0;z-index:20;display:flex;gap:8px;overflow-x:auto;padding:12px 0;background:rgba(237,240,244,.96);border-block:1px solid var(--line);backdrop-filter:blur(8px)}
+.section-nav a{white-space:nowrap;padding:8px 10px;border:1px solid var(--line);background:#f7f9fb;color:var(--ink);font:500 11px/1.3 "IBM Plex Mono",monospace;text-decoration:none}
+progress[data-reading-progress]{position:fixed;z-index:50;left:0;top:0;width:100%;height:4px;border:0;background:transparent}progress::-webkit-progress-bar{background:transparent}progress::-webkit-progress-value{background:#a63446}progress::-moz-progress-bar{background:#a63446}
+.essay-part{padding:72px 0 22px;border-top:1px solid var(--line)}.part-head{display:grid;grid-template-columns:110px 1fr;gap:24px;align-items:start;margin-bottom:24px}
+.part-no{font:600 12px/1.5 "IBM Plex Mono",monospace;letter-spacing:.09em;color:var(--teal)}.part-no strong{display:block;font-size:2.6rem;line-height:1;color:#10151f}
+.essay-part h2{margin:0;font:700 clamp(2rem,4vw,3rem)/1.2 "Gowun Batang","Spectral",serif;letter-spacing:-.025em}.kicker{margin:.6em 0 0;color:var(--muted);font:500 12px/1.6 "IBM Plex Mono",monospace}
+h3{margin:2em 0 .5em;font:700 clamp(1.35rem,2.5vw,1.65rem)/1.45 "Gowun Batang",serif}p,li{font:400 17px/1.9 "IBM Plex Sans KR","IBM Plex Sans",sans-serif}p{margin:0 0 1.2em}li+li{margin-top:.55em}
+.status{display:inline-block;margin-right:.45em;padding:.22em .52em;border:1px solid currentColor;font:600 10px/1.2 "IBM Plex Mono",monospace;letter-spacing:.04em}.fact{color:#2f6d52}.claim{color:#8d5b12}.interpret{color:#35509b}.proposal{color:#8f3549}.openq{color:#6b3f9e}
+.eq{margin:26px 0;padding:22px;overflow:auto;border:1px solid var(--line);background:#10151f;color:#f7f9fb;font:400 clamp(1rem,2vw,1.2rem)/1.8 "IBM Plex Mono",monospace;text-align:center}
+.note,.claim-box,.proposal-box{margin:25px 0;padding:22px 24px;border:1px solid var(--line);background:#f7f9fb}.claim-box{border-left:5px solid #c2681c}.proposal-box{border-left:5px solid #a63446}
+.table-wrap{overflow-x:auto;margin:26px 0;border:1px solid var(--line);background:#f7f9fb}.table-wrap table{width:100%;min-width:820px;border-collapse:collapse}caption{padding:16px;text-align:left;font:600 12px/1.5 "IBM Plex Mono",monospace;color:var(--muted)}
+th,td{padding:14px 15px;border-top:1px solid var(--line);vertical-align:top;text-align:left;font:400 14px/1.65 "IBM Plex Sans KR",sans-serif}th{background:#e5eaf0;font-weight:600}
+.metric-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;margin:26px 0;background:var(--line);border:1px solid var(--line)}.metric{padding:22px;background:#f7f9fb}.metric b{display:block;font:700 2rem/1.15 "Spectral",serif}.metric span{font:500 12px/1.5 "IBM Plex Mono",monospace;color:var(--muted)}
+.source-list{padding-left:1.25em}.source-list li{overflow-wrap:anywhere}.source-meta{display:block;color:var(--muted);font-size:.9em}
+details{margin:14px 0;border:1px solid var(--line);background:#f7f9fb;padding:12px 16px}summary{cursor:pointer;font-weight:600}
+.research-status{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;margin:22px 0;background:var(--line);border:1px solid var(--line)}.research-status div{padding:18px;background:#f7f9fb}.research-status b{display:block;font:600 11px/1.4 "IBM Plex Mono",monospace;color:var(--muted)}
+footer{margin-top:70px;padding-top:28px;border-top:1px solid var(--line);font:500 12px/1.8 "IBM Plex Mono",monospace;color:var(--muted)}
+@media(max-width:720px){.essay-shell{padding-inline:18px}.essay-hero{padding-top:50px}.part-head{grid-template-columns:1fr;gap:10px}.metric-grid,.research-status{grid-template-columns:1fr}.section-nav{margin-inline:-18px;padding-inline:18px}.opening-summary-diagram .diagram-viewport{overflow-x:auto}.opening-summary-diagram svg{min-width:760px}p,li{font-size:16px}.site-strip{flex-direction:column}}
+@media print{.section-nav,progress,.interactive-controls,button{display:none!important}.essay-part{break-inside:auto}.table-wrap{overflow:visible}.table-wrap table{min-width:0}.essay-shell{max-width:none;padding:0}a{color:inherit}}
+</style>
+</head>
+<body class="research-essay">
+<progress data-reading-progress hidden max="100" value="0" aria-label="읽기 진행률"></progress>
+<div class="essay-shell">
+<div class="site-strip"><span>LFM × MAMBA RESEARCH WATCH</span><span>2026-12-10 · ASIA/SEOUL</span></div>
+<header class="essay-hero">
+<div class="essay-eyebrow">VISUAL STATE SPACE MODELS · SYSTEMS EVIDENCE · TECHNICAL ESSAY</div>
+<h1>Beyond FLOPs</h1>
+<p class="essay-subtitle">MobileMambaV2 and the system cost of visual state-space models — 정확도, 처리량, 증류, 로봇 평가를 같은 문장 안에서 과장 없이 읽는 법</p>
+<div class="hero-meta"><span>NEW EVIDENCE: ARXIV 2612.13492</span><span>FIRST PUBLIC: 2026-12-08 UTC</span><span>VERSION: V1 · NO REVISION</span></div>
+</header>
+<figure class="opening-summary-diagram" aria-labelledby="mmv2-open-title mmv2-open-cap">
+<div class="diagram-viewport" tabindex="0" role="region" aria-label="MobileMambaV2 핵심 요약 다이어그램 가로 스크롤">
+<svg viewBox="0 0 1040 520" role="img" aria-labelledby="mmv2-open-title mmv2-open-desc">
+<title id="mmv2-open-title">MobileMambaV2의 연산자, 시스템, 과제 평가 관계</title>
+<desc id="mmv2-open-desc">창 입력이 국소 윈도 attention과 wavelet 강화 Mamba2를 거쳐 다중 수용영역 특징으로 합성되고, 커널 구현과 증류·스케일링을 거쳐 분류, 밀집예측, 시뮬레이션 로봇 과제에 평가되는 관계를 보여준다. FLOPs만으로 실제 지연을 결론 내릴 수 없다는 해석을 별도 제약으로 표시한다.</desc>
+<defs><marker id="mmv2-open-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#35509b"/></marker></defs>
+<rect x="18" y="18" width="1004" height="484" rx="2" fill="#f7f9fb" stroke="#c6cfda"/>
+<text x="52" y="62" class="diagram-taxonomy">EVIDENCE SYNTHESIS · NOT TO SCALE</text>
+<rect x="52" y="105" width="170" height="100" class="diagram-node"/>
+<text x="137" y="140" text-anchor="middle" class="diagram-label"><tspan x="137">이미지 / 패치</tspan><tspan x="137" dy="24">다중 해상도 입력</tspan></text>
+<path d="M222 155 H296" class="diagram-edge" marker-end="url(#mmv2-open-arrow)"/>
+<rect x="300" y="85" width="190" height="72" class="diagram-node"/>
+<text x="395" y="116" text-anchor="middle" class="diagram-label"><tspan x="395">Window Attention</tspan><tspan x="395" dy="22">국소 상호작용</tspan></text>
+<rect x="300" y="176" width="190" height="72" class="diagram-node"/>
+<text x="395" y="207" text-anchor="middle" class="diagram-label"><tspan x="395">Wavelet + Mamba2</tspan><tspan x="395" dy="22">장거리·주파수 혼합</tspan></text>
+<path d="M490 121 C548 121 526 162 584 162" class="diagram-edge" marker-end="url(#mmv2-open-arrow)"/>
+<path d="M490 212 C548 212 526 176 584 176" class="diagram-edge" marker-end="url(#mmv2-open-arrow)"/>
+<rect x="588" y="118" width="184" height="98" class="diagram-node"/>
+<text x="680" y="153" text-anchor="middle" class="diagram-label"><tspan x="680">MRFFI2</tspan><tspan x="680" dy="23">다중 수용영역 합성</tspan><tspan x="680" dy="23">폭·깊이·해상도 확장</tspan></text>
+<path d="M772 167 H833" class="diagram-edge" marker-end="url(#mmv2-open-arrow)"/>
+<rect x="838" y="85" width="150" height="72" class="diagram-node"/>
+<text x="913" y="116" text-anchor="middle" class="diagram-label"><tspan x="913">분류·밀집예측</tspan><tspan x="913" dy="22">저자 보고 결과</tspan></text>
+<rect x="838" y="176" width="150" height="72" class="diagram-node"/>
+<text x="913" y="207" text-anchor="middle" class="diagram-label"><tspan x="913">Meta-World</tspan><tspan x="913" dy="22">시뮬레이션 평가</tspan></text>
+<rect x="128" y="317" width="230" height="104" fill="#eef6f5" stroke="#1e6e8c"/>
+<text x="243" y="347" text-anchor="middle" class="diagram-label"><tspan x="243">실행 경로</tspan><tspan x="243" dy="24">Haar 변환 · SSD fusion</tspan><tspan x="243" dy="24">메모리 이동 · 배치</tspan></text>
+<rect x="405" y="317" width="230" height="104" fill="#f7f3e8" stroke="#c2681c"/>
+<text x="520" y="347" text-anchor="middle" class="diagram-label"><tspan x="520">학습 경로</tspan><tspan x="520" dy="24">DINOv3 feature distillation</tspan><tspan x="520" dy="24">architecture와 효과 분리 필요</tspan></text>
+<rect x="682" y="317" width="230" height="104" fill="#f6edf0" stroke="#a63446"/>
+<text x="797" y="347" text-anchor="middle" class="diagram-label"><tspan x="797">운영 제약</tspan><tspan x="797" dy="24">p95 지연 · 피크 메모리</tspan><tspan x="797" dy="24">Joule / 성공 과제</tspan></text>
+<path d="M358 369 H398" class="diagram-edge" marker-end="url(#mmv2-open-arrow)"/>
+<path d="M635 369 H675" class="diagram-edge" marker-end="url(#mmv2-open-arrow)"/>
+<text x="520" y="470" text-anchor="middle" class="diagram-symbol">해석: FLOPs ↓ ≠ 실제 처리량 ↑ · 시스템 공동 설계와 동일 조건 검증이 필요하다</text>
+</svg>
+</div>
+<figcaption id="mmv2-open-cap"><b>핵심 요약.</b> MRFFI2의 연산자 조합만이 결과를 결정하지 않는다. 커널 구현, 폭·깊이·해상도, DINOv3 증류, 평가 하드웨어가 함께 관측 성능을 만든다.</figcaption>
+<p class="diagram-text-equivalent"><b>텍스트 설명:</b> 이미지가 window attention과 wavelet-enhanced Mamba2 병렬 경로를 통과해 MRFFI2 특징으로 합쳐진다. 이 아키텍처는 실행 커널과 학습·증류 경로의 영향을 동시에 받고, 최종 평가는 분류·밀집예측·Meta-World로 나뉜다. 따라서 FLOPs만으로 p95 지연이나 에너지 효율을 판단할 수 없다.</p>
+</figure>
+<div class="central-question essay-measure"><span class="status interpret">해석</span>“더 적은 연산량”이 “더 빠르고 더 안전한 온디바이스 지능”을 뜻하지 않는다면, Visual Mamba는 무엇을 함께 최적화해야 하는가?</div>
+<nav class="section-nav" data-section-nav aria-label="본문 목차">
+<a href="#definition">01 Definition</a><a href="#problem">02 Problem</a><a href="#concepts">03 Concepts</a><a href="#introduction">04 Introduction</a><a href="#background">05 Background</a><a href="#challenges">06 Challenges</a><a href="#questions">07 Questions</a><a href="#methods">08 Methods</a><a href="#applications">09 Applications</a><a href="#open-problems">10 Open</a><a href="#future">11 Future</a>
+</nav>
+<aside class="hl-legend essay-measure" aria-label="내용 중요도 색상 안내">
+<span class="hl-legend-label">내용 중요도</span>
+<mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">1 · 최우선</mark>
+<mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">2 · 핵심</mark>
+<mark class="hl hl-blue" data-importance="보충" title="중요도 3 · 보충">3 · 보충</mark>
+<mark class="hl hl-green" data-importance="참고" title="중요도 4 · 참고">4 · 참고</mark>
+<small>색상은 편집상 중요도이며 근거의 검증 수준을 뜻하지 않습니다.</small>
+</aside>
+<main>
+<section id="definition" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>01</strong>DEFINITION</div><div><h2>서로 다른 이름을 먼저 분리한다</h2><p class="kicker">LFM FAMILY · SELECTIVE SSM · VISUAL BACKBONE</p></div></div>
+<div class="essay-measure">
+<p><span class="status fact">사실</span><strong>LFM(Liquid Foundation Models)</strong>은 Liquid AI가 공개한 모델군의 이름이다. 반면 <strong>Mamba</strong>는 입력 의존적 선택성을 상태공간 모델에 도입한 sequence architecture 계열이다. <mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">LFM=LTC=LNN=Mamba라는 동일시는 범주 오류</mark>다. Liquid Time-Constant network와 Liquid Neural Network는 Liquid AI 연구 계보의 별도 개념이고, Mamba는 다른 저자들이 제안한 selective SSM이다.</p>
+<p><span class="status fact">사실</span>이번 실행에서 새로 확인한 <strong>MobileMambaV2</strong>는 이미지용 backbone family다. 논문이 사용하는 MRFFI2는 <em>window attention</em>과 <em>wavelet-enhanced Mamba2</em>를 결합한다. 이것은 LFM의 새 세대가 아니며, Mamba 전체를 대체하는 일반 이론도 아니다. 영상 인식에서 서로 다른 수용영역과 실제 처리량을 함께 다루는 하나의 설계다.</p>
+<p><span class="status fact">사실</span>LFM2에 대해서만 말하면, 공식 기술보고서는 입력 의존 게이트를 둔 short convolution과 일부 GQA를 결합한 세대별 구조를 설명한다. <mark class="hl hl-green" data-importance="참고" title="중요도 4 · 참고">그 구조를 모든 LFM 세대에 소급해서는 안 된다.</mark> LFM3와 제품 모델카드는 각각의 기술보고서·공식 문서 범위에서 읽어야 한다.</p>
+<div class="research-status">
+<div><b>이번 신규 근거</b>MobileMambaV2 v1</div><div><b>최초 공개</b>2026-12-08 UTC<br>(KST 12-09)</div><div><b>학회 상태</b>미발표 / arXiv preprint</div><div><b>개정 상태</b>v1, 개정 없음<br>확인 2026-12-10 KST</div>
+</div>
+<div class="note"><span class="status interpret">해석</span>이 글의 연구 경계는 “새 Visual Mamba backbone이 무엇을 제안했는가”보다 넓다. 핵심은 <strong>아키텍처·커널·학습·평가 하드웨어가 한 결과에 어떻게 함께 들어가는지</strong>다.</div>
+</div>
+</section>
+
+<section id="problem" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>02</strong>PROBLEM DEFINITION</div><div><h2>정확도 하나가 아니라 제약식 전체를 최적화한다</h2><p class="kicker">QUALITY × P95 LATENCY × MEMORY × ENERGY</p></div></div>
+<div class="essay-measure">
+<p>공통 목표는 긴 이력 또는 넓은 공간 문맥을 잃지 않으면서 추론비용을 낮추는 것이다. 언어에서는 먼 토큰의 정확 회수와 KV cache가 문제이고, 영상에서는 전역 문맥·고해상도·다중 스케일과 실제 장치 처리량이 충돌한다. 이를 단순한 “Top-1 최대화”가 아니라 다음 다목적 설계로 쓰는 편이 정확하다.</p>
+<div class="eq" role="math" aria-label="다목적 최적화 식">maximize Q(θ, D, T)<br>subject to p95_latency ≤ L, peak_memory ≤ M, energy_per_success ≤ E<br>and robustness(shift, quantization, long horizon) ≥ R</div>
+<p><span class="status interpret">해석</span><em>Q</em>는 분류 정확도 하나가 아니라 회수율, 밀집예측 품질, 성공률, 보정·복구 능력까지 포함할 수 있다. <em>θ</em>는 연산자와 모델 규모, <em>D</em>는 학습 데이터와 teacher, <em>T</em>는 커널·컴파일러·하드웨어다. 따라서 <mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">FLOPs가 작다는 사실만으로 p95 latency, peak memory, Joule/task가 작다고 결론낼 수 없다.</mark></p>
+<p>MobileMambaV2는 이 문제를 드러내는 좋은 사례다. 저자들은 기존 경량 Mamba 계열이 낮은 FLOPs에도 처리량이 제한될 수 있다고 출발점을 잡고, 연산자 선택과 Fast Haar transform, SSD kernel fusion을 함께 다룬다. 그러나 이는 “모든 장치에서 더 빠르다”는 보장이 아니라, <strong>측정 가능한 실행 경로까지 연구변수로 넣어야 한다</strong>는 증거다.</p>
+</div>
+</section>
+
+<section id="concepts" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>03</strong>CORE CONCEPTS</div><div><h2>상태, 선택성, 수용영역, 처리량</h2><p class="kicker">RECURRENCE · LOCALITY · KERNEL REALITY</p></div></div>
+<div class="essay-measure">
+<h3>3.1 Selective SSM은 무엇을 선택하는가</h3>
+<p>이산 시간 selective SSM의 핵심을 간결하게 쓰면 다음과 같다.</p>
+<div class="eq" role="math" aria-label="선택적 상태공간 모델 식">h<sub>t</sub> = Ā<sub>t</sub> h<sub>t−1</sub> + B̄<sub>t</sub> x<sub>t</sub><br>y<sub>t</sub> = C<sub>t</sub> h<sub>t</sub></div>
+<p><span class="status fact">사실</span>입력 <em>x<sub>t</sub></em>에 따라 이산화된 전이·쓰기·읽기 항이 달라지므로, 선택성은 토큰 또는 패치마다 무엇을 기억하고 잊고 읽을지를 조절한다. <mark class="hl hl-blue" data-importance="보충" title="중요도 3 · 보충">이는 추론 중 모델 가중치를 새로 학습한다는 뜻이 아니다.</mark> 고정 크기 순환 상태가 sequence length와 독립적이라는 설명도 무한한 정보를 완전히 보존한다는 뜻이 아니다. 유한 상태에는 과제별 정보 용량과 간섭 한계가 있다.</p>
+
+<h3>3.2 Attention과 SSM의 복잡도는 어느 단계인가</h3>
+<div class="table-wrap"><table>
+<caption>연산·메모리 복잡도를 단계별로 구분한 개념 비교</caption>
+<thead><tr><th scope="col">연산자</th><th scope="col">Prefill / 전체 입력</th><th scope="col">Decode·순환 상태</th><th scope="col">해석상 주의</th></tr></thead>
+<tbody>
+<tr><td>표준 full attention</td><td>길이 n에 대해 attention 연산 O(n²)</td><td>KV cache O(n); 새 토큰 attention O(n)</td><td>구현·head 수에 따라 계수 변화</td></tr>
+<tr><td>GQA attention</td><td>full attention의 길이 의존성 유지</td><td>KV head 수를 줄여 cache 계수 감소</td><td>선형 길이 의존 자체는 제거하지 않음</td></tr>
+<tr><td>고정 상태 순수 SSM</td><td>sequence 전체에 총 O(n) 계열 연산</td><td>순환 상태 크기는 n과 독립</td><td>정보의 완전 보존을 보장하지 않음</td></tr>
+<tr><td>Window attention + Mamba2</td><td>국소 창과 recurrent/global mixing의 합</td><td>영상 backbone 평가에서는 autoregressive KV와 다른 문제</td><td>창 크기·해상도·kernel이 실측 지연 결정</td></tr>
+</tbody></table></div>
+<p><span class="status interpret">해석</span>LFM2처럼 convolution과 일부 full attention/GQA를 섞은 전체 모델을 O(1) 메모리 또는 완전 선형이라고 부르는 것은 부정확하다. 같은 이유로 MobileMambaV2를 “Mamba이므로 무조건 선형·저지연”이라고 부를 수도 없다.</p>
+
+<h3>3.3 MRFFI2와 시스템 처리량</h3>
+<p>MRFFI2는 local window attention과 wavelet-enhanced Mamba2를 결합해 국소 상호작용과 장거리 의존성을 분담한다. 여기서 처리량은 단순 FLOPs가 아니라 메모리 트래픽, 연산 밀도, kernel launch, fusion, tensor shape, batch size, precision, compiler와 장치 지원의 함수다. <mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">연산량은 설계 신호이지 배포 성능의 대리 진실이 아니다.</mark></p>
+<details><summary>용어: wavelet-enhanced Mamba2</summary><p>저자 설계에서 wavelet 경로는 공간 특징을 주파수·다중 해상도 관점에서 다루고 Mamba2 경로와 결합된다. “wavelet이 장거리 기억을 보장한다”가 아니라, 서로 다른 수용영역을 싸게 조합하려는 구성으로 읽어야 한다.</p></details>
+<details><summary>용어: throughput와 latency</summary><p>Throughput는 단위시간당 처리량이고 latency는 한 요청 또는 한 batch가 끝날 때까지의 시간이다. 큰 batch에서 처리량이 높아도 batch=1 p95 latency가 좋다는 보장은 없다. 온디바이스 보조·로봇은 후자가 더 중요한 경우가 많다.</p></details>
+</div>
+</section>
+
+<section id="introduction" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>04</strong>INTRODUCTION</div><div><h2>이번 실행에서 무엇이 실제로 달라졌는가</h2><p class="kicker">DELTA SINCE 2026-12-09</p></div></div>
+<div class="essay-measure">
+<p><span class="status fact">사실</span><a href="https://arxiv.org/abs/2612.13492">MobileMambaV2: Scaling Multi-Receptive Visual Mamba Networks</a>는 arXiv에 2026-12-08 16:53 UTC 제출된 v1이다. 실행일 2026-12-10 KST 기준 개정본과 학회 공식 발표 기록은 없다. 공식 코드는 <a href="https://github.com/ssj9596/MobileMambaV2">저자 GitHub 저장소</a>에 공개됐다.</p>
+<p>이 논문은 어제 게시한 directional scan·visual memory 글과 중복되지 않는다. 이전 글은 방향 민감도, reference-conditioned memory, token pruning을 다뤘다. 이번 새 근거는 <strong>다중 수용영역 operator 선택, width-depth-resolution scaling, DINOv3 feature distillation, 실행 kernel, Meta-World 조작 평가</strong>를 하나의 backbone family에서 연결한다.</p>
+<div class="claim-box"><span class="status claim">저자 주장</span>MobileMambaV2-S6/B1/B4는 원 MobileMamba 대응 모델보다 ImageNet-1K Top-1이 각각 +0.3/+0.3/+0.2 상승하고, L3는 ConvNeXt-L과 같은 84.3 Top-1에서 1.68배 throughput을 보였다고 보고한다. 이 수치는 논문 설정의 비교 결과이며 독립 재현이 아니다.</div>
+<p><span class="status fact">사실</span>같은 기간 Liquid AI 공식 모델 목록과 공개 기술보고서 경계를 재확인했다. 이번 실행에서 전일 게시물 이후 새 LFM 논문·개정·독립 검증은 확인하지 못했다. 제품 목록의 갱신은 논문 근거와 구분했으며, 이번 후속 글의 신규 연구 근거에는 포함하지 않았다.</p>
+<p><span class="status interpret">해석</span><mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">연구 흐름은 “효율적인 연산자”에서 “기억·상태 추적·하드웨어와 학습의 공동 설계”로 이동하고 있다.</mark> MobileMambaV2는 이 이동을 영상 backbone과 로봇 시뮬레이션까지 확장한 증거로 볼 수 있다.</p>
+</div>
+</section>
+
+<section id="background" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>05</strong>MOTIVATION AND BACKGROUND</div><div><h2>MobileMamba에서 MobileMambaV2로</h2><p class="kicker">2024 ORIGIN · CVPR 2025 · 2026 SCALE-UP</p></div></div>
+<div class="essay-measure">
+<p><span class="status fact">배경</span>원 <a href="https://arxiv.org/abs/2411.15941">MobileMamba</a>는 2024-11-24 최초 공개되었고 CVPR 2025에 정식 발표됐다. 따라서 “2025 학회 논문”이지만 원 연구 공개일은 2024년이다. 이 연구는 경량 세 단계 backbone과 MRFFI를 제안해 window 기반 Transformer, Mamba, convolution 경로를 다중 수용영역으로 결합했다.</p>
+<p><span class="status fact">배경</span><a href="https://arxiv.org/abs/2312.00752">Mamba</a> 원논문은 2023년, <a href="https://arxiv.org/abs/2405.21060">Mamba-2 / SSD</a>는 2024년 공개된 배경 연구다. 두 논문은 이번 조사 시작일인 2025-01-01 이전이므로 신규 연구 목록이 아니라 개념적 토대로만 사용한다.</p>
+<p>MobileMambaV2의 동기는 두 갈래다. 첫째, 원 MobileMamba의 local/global operator 조합을 다시 비교해 MRFFI2로 단순화·재구성한다. 둘째, 경량 모델을 넘어 width, depth, input resolution을 함께 키우고, supervised classification pretraining 외에 DINOv3 feature distillation을 평가한다.</p>
+<div class="metric-grid">
+<div class="metric"><b>v1</b><span>ARXIV VERSION · NO REVISION</span></div>
+<div class="metric"><b>3 axes</b><span>WIDTH · DEPTH · RESOLUTION</span></div>
+<div class="metric"><b>3 task groups</b><span>CLASSIFICATION · DENSE · ROBOT</span></div>
+</div>
+<p><span class="status interpret">해석</span>이 변화는 “Mamba block 하나의 우수성”을 시험하는 깨끗한 ablation만은 아니다. architecture, kernel optimization, scale, resolution, teacher signal이 함께 바뀐다. 그러므로 최종 성능 향상을 하나의 원인에 독점적으로 귀속하면 안 된다.</p>
+<div class="note"><b>범위 원칙.</b> 어느 모델도 모든 조건에서 우월하다고 주장하지 않는다. 비교모델·규모·해상도·학습법·하드웨어·batch·precision이 다르면 결과를 같은 순위표로 합치지 않는다.</div>
+</div>
+</section>
+
+<section id="challenges" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>06</strong>CHALLENGES</div><div><h2>좋은 benchmark가 가리는 여섯 가지 충돌</h2><p class="kicker">ATTRIBUTION · PORTABILITY · LONG-HORIZON STABILITY</p></div></div>
+<div class="essay-measure">
+<ol>
+<li><strong>장거리 정확 회수와 압축의 충돌.</strong> recurrent state는 전체 과거를 유한 벡터로 압축한다. 영상에서는 작은 물체·희귀 단서·정확한 위치가, 언어에서는 원문 증거가 먼저 손실될 수 있다.</li>
+<li><strong>기억과 상태 추적의 차이.</strong> 예전 관측을 그대로 회수하는 능력과 변화하는 세계상태를 업데이트하는 능력은 다르다. Meta-World 성공률만으로 장기 상태 추적·오류 복구를 분리해 측정할 수 없다.</li>
+<li><strong>저정밀 누적 오차.</strong> quantization은 한 단계의 오차뿐 아니라 recurrent update에 누적될 수 있다. MobileMambaV2 v1의 중심 실험은 장기 저정밀 drift를 검증하는 설계가 아니다.</li>
+<li><strong>훈련 분포 밖 일반화.</strong> 더 큰 해상도와 teacher feature가 in-distribution 정확도를 높여도, 훈련보다 긴 horizon·새 카메라·가림·센서 drop에 대한 안정성을 자동 보장하지 않는다.</li>
+<li><strong>효과 귀속의 혼합.</strong> architecture, width/depth/resolution, DINOv3 teacher, kernel fusion이 함께 변한다. <mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">동일 데이터·규모·정밀도·하드웨어 대조군 없이는 어느 요인이 얼마를 만들었는지 분리하기 어렵다.</mark></li>
+<li><strong>CPU/GPU/NPU kernel 격차.</strong> 서버 GPU에서 빠른 fused path가 모바일 NPU나 CPU에서 그대로 지원된다는 보장은 없다. compilation fallback과 memory layout이 이론적 이득을 상쇄할 수 있다.</li>
+</ol>
+<div class="claim-box"><span class="status claim">저자 보고</span>논문 ablation에서 MobileMamba-S6의 처리량은 9,896 images/s다. depthwise convolution을 window attention으로 바꾼 초기 단계에서는 Top-1이 +0.17 상승하는 대신 처리량이 9,434로 낮아졌다. 이후 channel allocation, state dimension, Fast Haar transform, SSD kernel fusion을 반영한 최종 S6는 원 S6보다 Top-1 +0.29, 처리량 +7.2%를 보고한다. 두 kernel 최적화만 보면 unoptimized implementation 대비 +7.6%다. 처리량 조건은 단일 NVIDIA A800, batch 256이므로 다른 장치·batch의 일반 법칙은 아니다.</div>
+<p><span class="status interpret">해석</span>이 ablation의 가장 중요한 메시지는 10,612라는 절대 수치가 아니다. <mark class="hl hl-blue" data-importance="보충" title="중요도 3 · 보충">동일한 수학적 설계도 변환과 kernel fusion에 따라 관측 처리량이 달라진다</mark>는 것이다.</p>
+</div>
+</section>
+
+<section id="questions" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>07</strong>RESEARCH QUESTIONS</div><div><h2>다음 실험이 답해야 할 질문</h2><p class="kicker">FAIR CONTROL · EDGE METRICS · ROBOT VALIDITY</p></div></div>
+<div class="essay-measure">
+<ul>
+<li><span class="status openq">질문</span>동일한 peak memory budget에서 recurrent state, local window, external evidence memory에 각각 얼마를 배정해야 정확 회수와 상태 추적이 함께 좋아지는가?</li>
+<li><span class="status openq">질문</span>최소 attention 비중은 얼마이며, layer 배치가 순차형·병렬형·교대형일 때 장거리 회수와 kernel efficiency가 어떻게 달라지는가?</li>
+<li><span class="status openq">질문</span>negative eigenvalue, complex state, MIMO와 같은 표현력 증가가 visual backbone의 병렬 학습·저정밀 안정성과 어떤 trade-off를 만드는가?</li>
+<li><span class="status openq">질문</span>INT8/INT4에서 1,000단계 이상의 recurrent update를 수행할 때 drift, reset, saturation은 어디서 시작되는가?</li>
+<li><span class="status openq">질문</span>합성 state-tracking 점수와 실제 agent의 성공률·오류복구율·안전정지율 사이에는 재현 가능한 상관이 있는가?</li>
+<li><span class="status openq">질문</span>같은 성공 작업에서 서버 throughput가 아니라 <mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">실제 단말의 Joule/task와 batch=1 p95 latency</mark>로 비교하면 순위가 유지되는가?</li>
+</ul>
+<div class="proposal-box"><span class="status proposal">제안</span>첫 번째 공정 비교는 MobileMambaV2, 원 MobileMamba, ConvNeXt, EfficientViT, VMamba를 같은 데이터, teacher 유무, 입력 해상도, parameter band, quantization, compiler, thermal state에서 재학습·측정해야 한다. batch=1과 throughput-optimized batch를 분리 보고하고, mean뿐 아니라 p50/p95/p99를 공개해야 한다.</div>
+</div>
+</section>
+
+<section id="methods" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>08</strong>APPROACHES (METHODS)</div><div><h2>MobileMambaV2가 실제로 바꾼 것</h2><p class="kicker">MRFFI2 · COMPOUND SCALING · DINOv3 DISTILLATION</p></div></div>
+<div class="essay-measure">
+<h3>8.1 연산자: MRFFI2</h3>
+<p><span class="status fact">사실</span>저자들은 원 MRFFI의 local/global operator를 다시 비교하고, window attention과 wavelet-enhanced Mamba2를 결합한 MRFFI2를 채택한다. local window는 가까운 패치 상호작용을 명시적으로 처리하고, Mamba2 계열 경로는 더 넓은 문맥을 recurrent/structured mixing으로 전달한다. 두 경로는 경쟁 관계라기보다 서로 다른 수용영역을 나누는 hybrid다.</p>
+
+<h3>8.2 확장: 폭·깊이·해상도를 함께</h3>
+<p>경량 S6/B1/B4는 원 MobileMamba의 stage width와 depth에 맞춰 비교하고, 더 큰 L 계열은 width, depth, input resolution을 함께 확장한다. 이 설계는 parameter count만 늘리는 scaling보다 실용적이지만, 해상도 증가가 FLOPs와 memory traffic에 미치는 영향을 분리해 읽어야 한다.</p>
+
+<h3>8.3 학습: DINOv3 feature distillation</h3>
+<p><span class="status fact">사실</span>공식 코드 설명은 DINOv3 ViT-L/16 teacher의 image-level·patch-level feature를 student에 전달하는 distillation을 제공한다. 저장소의 학습 예시는 8 GPU 분산 학습, batch size 1,024, 300 epoch 설정을 제시한다. 이는 classification label만으로 pretrain한 모델과 다른 supervision budget이다.</p>
+<p><span class="status interpret">해석</span>따라서 distilled 모델의 dense prediction·robot 성능 향상은 <mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">backbone 구조와 teacher 표현의 결합 효과</mark>다. “Mamba2가 단독으로 만든 향상”이라고 적으면 안 된다.</p>
+
+<h3>8.4 결과: 조건별로 분리해 읽기</h3>
+<section data-research-table aria-label="MobileMambaV2 결과 비교">
+<div class="interactive-controls" data-interactive-controls hidden>
+<label>결과 검색 <input type="search" data-table-search placeholder="S6, L3, COCO, robot"></label>
+<label>평가 유형 <select data-table-category><option value="">전체</option><option value="classification">분류</option><option value="dense">밀집예측</option><option value="robot">로봇</option><option value="ablation">절제실험</option></select></label>
+<button type="button" data-table-reset>초기화</button><output data-table-count aria-live="polite" aria-label="표시 행 수"></output>
+</div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="MobileMambaV2 저자 보고 결과 가로 스크롤">
+<table>
+<caption>저자 보고 결과. 서로 다른 task·규모·학습법은 동일 순위로 비교하지 않는다.</caption>
+<thead><tr>
+<th scope="col">모델·실험 <span data-interactive-controls hidden><button type="button" data-sort="text" aria-label="모델명 정렬">정렬</button></span></th>
+<th scope="col">조건</th>
+<th scope="col">결과 <span data-interactive-controls hidden><button type="button" data-sort="number" aria-label="주요 수치 정렬">정렬</button></span></th>
+<th scope="col">무엇을 말하는가</th><th scope="col">제한</th>
+</tr></thead>
+<tbody>
+<tr data-category="classification"><td>V2-S6</td><td>ImageNet-1K, 15.4M, 0.706G, 224²</td><td data-sort-value="78.3">78.3 Top-1<br>TResNet-L KD† 80.8</td><td>경량 모델에서 작은 정확도 증가</td><td>†는 1,000 epoch classification KD</td></tr>
+<tr data-category="classification"><td>V2-B1</td><td>ImageNet-1K, 17.8M, 1.219G, 256²</td><td data-sort-value="80.2">80.2 Top-1<br>TResNet-L KD† 82.4</td><td>중간 해상도 scaling</td><td>해상도·학습법 동시 변화</td></tr>
+<tr data-category="classification"><td>V2-B4</td><td>ImageNet-1K, 17.8M, 4.875G, 512²</td><td data-sort-value="82.7">82.7 Top-1<br>TResNet-L KD† 83.7</td><td>같은 parameter band에서 해상도 효과</td><td>연산·메모리 비용 증가</td></tr>
+<tr data-category="classification"><td>V2-L3</td><td>ImageNet-1K, 132.9M, 34.2G, 512²; A800 batch 256</td><td data-sort-value="84.3">84.3 Top-1<br>ConvNeXt-L 대비 1.68× throughput</td><td>대규모 GPU 처리량 가능성</td><td>서버 GPU throughput; edge latency 아님</td></tr>
+<tr data-category="dense"><td>V2-B‡</td><td>DINOv3 feature distillation; COCO Mask R-CNN</td><td data-sort-value="40.9">40.9 box AP<br>37.5 mask AP</td><td>feature distillation의 transfer</td><td>detector recipe와 teacher 의존</td></tr>
+<tr data-category="dense"><td>V2-B4 distilled</td><td>ADE20K, DeepLabV3</td><td data-sort-value="37.8">37.8 mIoU</td><td>semantic segmentation transfer</td><td>decoder·training recipe 포함</td></tr>
+<tr data-category="robot"><td>V2-L1 distilled</td><td>Meta-World 5 tasks; repo eval 25 episodes, horizon 500</td><td data-sort-value="85.3">85.3 mean success</td><td>visual feature의 정책 과제 유용성</td><td>시뮬레이션; 실로봇·안전 검증 아님</td></tr>
+<tr data-category="ablation"><td>S6 + Fast Haar + SSD fusion</td><td>NVIDIA A800, batch 256</td><td data-sort-value="7.2">원 S6 대비 +7.2% throughput<br>unoptimized 대비 +7.6%</td><td>kernel 구현이 FLOPs 밖 성능을 좌우</td><td>다른 CPU/NPU로 일반화 불가</td></tr>
+</tbody></table></div>
+</section>
+<p><span class="status claim">저자 주장</span>L3는 ConvNeXt-L과 같은 84.3 Top-1에서 1.68배 throughput을, distilled L1은 Meta-World 평균 85.3으로 VMamba-T보다 +7.8을 보였다고 보고한다. <mark class="hl hl-blue" data-importance="보충" title="중요도 3 · 보충">비교모델·규모·하드웨어·문맥 대신 입력 해상도·정밀도·batch를 함께 보지 않으면 이 숫자는 배포 의사결정에 충분하지 않다.</mark></p>
+
+<h3>8.5 기존 2025–2026 연구 흐름과 연결</h3>
+<p>LFM2의 hardware-in-the-loop architecture search·Top-K distillation·curriculum/post-training, Mamba-3의 exponential-trapezoidal discretization·complex state·MIMO, Samba의 SSM+sliding-window attention, sequential/parallel hybrid 연구, MemMamba의 state summary와 cross-layer/token attention, negative eigenvalue·structured transition 연구는 서로 다른 층위를 다룬다. MobileMambaV2는 그중 <strong>hybrid operator + teacher + kernel + downstream task</strong>를 visual backbone에서 한데 묶는다.</p>
+<div class="note"><span class="status interpret">해석</span>결과가 말해 주는 것은 “한 architecture의 종결”이 아니라, <strong>표현력 연구와 실행 시스템 연구를 분리해 보고 다시 결합해야 한다</strong>는 방법론이다.</div>
+</div>
+</section>
+
+<section id="applications" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>09</strong>KEY APPLICATIONS</div><div><h2>어디에 쓸 수 있고, 어디서 멈춰야 하는가</h2><p class="kicker">EDGE VISION · LOCAL RAG · PHYSICAL AI</p></div></div>
+<div class="essay-measure">
+<h3>온디바이스 시각 보조</h3>
+<p><span class="status interpret">해석</span>다중 수용영역 backbone은 장면 요약, 문서·화면 이해, 카메라 기반 보조, 지역적 VLM encoder에 적합한 후보가 될 수 있다. 다만 실제 채택 기준은 ImageNet Top-1보다 batch=1 latency, memory peak, thermal throttling, energy, quantized accuracy다.</p>
+<h3>로컬 RAG와 스트리밍 분석</h3>
+<p>영상·센서 stream을 짧은 local window와 압축 상태로 처리하고, 중요한 구간만 external evidence store에 남기는 계층형 설계가 가능하다. 이는 모든 frame을 attention history로 보존하는 비용을 줄일 수 있지만, 근거 누락을 탐지하고 원본 구간으로 되돌아가는 경로가 필요하다.</p>
+<h3>ETRI / Physical AI</h3>
+<div class="proposal-box"><span class="status proposal">연구 제안</span>센서 상태 추적, 로봇의 고수준 계획, 설비 이상 징후 압축, 엣지 운영지능에서 Visual Mamba backbone을 비교할 수 있다. 제안 단계에서는 MobileMambaV2를 “저수준 제어기”로 직접 연결하기보다, 인지·상태 요약·후보 행동 생성에 두고 검증된 safety controller와 독립 watchdog을 유지한다.</div>
+<p><span class="status proposal">제안</span>실증은 (1) offline sensor replay, (2) hardware-in-the-loop, (3) shadow mode, (4) 제한된 작업공간, (5) 장기 현장 운용 순으로 올린다. 각 단계에서 상태 오염, camera drop, 통신 단절, 잘못된 reset, thermal throttling을 주입해 오류복구율과 안전정지율을 측정한다.</p>
+<p><mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">Meta-World 성공률은 고수준 인지 backbone의 가능성이지 저수준 제어 안전성의 증명은 아니다.</mark></p>
+</div>
+</section>
+
+<section id="open-problems" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>10</strong>OPEN PROBLEMS</div><div><h2>아직 측정되지 않은 것</h2><p class="kicker">FINITE STATE · RESET · FAIRNESS · KOREAN WORK</p></div></div>
+<div class="essay-measure">
+<ul>
+<li><strong>유한 상태의 과제별 기억 한계:</strong> 어떤 visual evidence가 state에서 언제 덮어써지는지 측정하는 capacity curve가 없다.</li>
+<li><strong>망각 탐지:</strong> 모델이 필요한 단서를 이미 잃었음을 스스로 감지하고 원본 frame 또는 external memory를 다시 요청할 수 있는가?</li>
+<li><strong>장기 session drift/reset:</strong> recurrent state를 언제 초기화·부분 복구해야 하며, reset이 task continuity를 얼마나 깨뜨리는가?</li>
+<li><strong>재현 가능한 공정 비교:</strong> 동일 data, teacher, parameter, resolution, quantization, compiler, device로 CNN·Transformer·SSM·hybrid를 비교한 공개 benchmark가 부족하다.</li>
+<li><strong>실세계 안전성:</strong> lighting shift, blur, occlusion, sensor fault, actuator delay가 결합된 실로봇 장기 검증이 없다.</li>
+<li><strong>한국어 전문업무:</strong> 시각 문서, 도면, 설비 label, 한국어 지시가 섞인 업무에서 evidence recall과 상태 추적을 함께 평가한 자료가 부족하다.</li>
+</ul>
+<p><span class="status openq">미해결</span>MobileMambaV2 v1은 규모 확장에서 accuracy gain이 어디서 포화되는지, 서버 GPU 최적화가 여러 edge backend에 얼마나 이식되는지, 저정밀 recurrent path가 장기 안정성을 유지하는지에 완전한 답을 주지 않는다.</p>
+<p><span class="status interpret">해석</span><mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">좋은 후속 연구는 평균 점수 하나를 더 올리는 연구보다 실패가 시작되는 조건을 공개하는 연구</mark>다.</p>
+</div>
+</section>
+
+<section id="future" class="essay-part">
+<div class="part-head"><div class="part-no">PART <strong>11</strong>FUTURE DIRECTIONS</div><div><h2>상태를 압축하되, 증거로 되돌아갈 수 있게</h2><p class="kicker">HIERARCHICAL MEMORY · ADAPTIVE BUDGET · SUCCESS PER JOULE</p></div></div>
+<div class="essay-measure">
+<h3>11.1 계층형 기억 시스템</h3>
+<p><span class="status proposal">제안</span>상시 작동하는 압축 recurrent state, 필요한 구간만 여는 local/full attention, 원본 증거를 보존하는 external memory를 세 층으로 구성한다. state는 “현재 무엇이 일어나는가”를, attention은 “어느 구간을 다시 볼 것인가”를, evidence store는 “무엇으로 답을 검증할 것인가”를 담당한다.</p>
+<h3>11.2 적응형 계산·기억 예산</h3>
+<p>평상시에는 작은 state와 local window를 사용하고, uncertainty·novelty·state conflict가 커질 때 window, state rank, retrieval budget을 늘린다. 이때 budget controller 자체의 오작동과 oscillation을 별도 평가해야 한다.</p>
+<h3>11.3 성공 작업당 시스템 benchmark</h3>
+<p><span class="status proposal">제안</span><mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">Joule/successful task, batch=1 p95 latency, peak memory, evidence recall, error recovery rate</mark>를 공동 지표로 보고한다. 실패한 시도에 소비된 에너지도 분모에서 빼지 않는다. GPU throughput 결과와 CPU/NPU/모바일 결과를 별도 표로 공개한다.</p>
+<div class="table-wrap"><table>
+<caption>ETRI 온디바이스 협업지능 단계적 검증 제안</caption>
+<thead><tr><th scope="col">단계</th><th scope="col">동일화할 조건</th><th scope="col">고장 주입</th><th scope="col">통과 기준 예시</th></tr></thead>
+<tbody>
+<tr><td>1. Offline replay</td><td>동일 데이터·해상도·teacher</td><td>가림, frame drop, label noise</td><td>근거 회수율·상태 drift</td></tr>
+<tr><td>2. Device bench</td><td>동일 quantization·compiler·thermal</td><td>memory pressure, throttling</td><td>p95·peak RAM·J/task</td></tr>
+<tr><td>3. HIL / shadow</td><td>동일 policy·safety envelope</td><td>state corruption, 통신 단절</td><td>복구율·안전정지율</td></tr>
+<tr><td>4. 제한 현장</td><td>동일 작업·운영시간</td><td>센서 교체, 분포 이동</td><td>성공률과 근거 추적성</td></tr>
+<tr><td>5. 장기 실증</td><td>version·rollback 관리</td><td>누적 drift, reset 실패</td><td>사고 없는 장기 운영과 감사 가능성</td></tr>
+</tbody></table></div>
+<h3>11.4 연구 결론</h3>
+<p><span class="status interpret">해석</span>MobileMambaV2는 Visual Mamba가 경량 FLOPs 경쟁을 넘어 scaling, distillation, kernel, downstream control로 확장되고 있음을 보여준다. 동시에 이 논문은 가장 불편하지만 중요한 사실도 드러낸다. <strong>모델 그래프만 보고 현장 성능을 예측할 수 없다.</strong></p>
+<p>따라서 다음 세대의 핵심 질문은 “Mamba인가 Transformer인가”가 아니다. <mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">어떤 정보는 상태로 압축하고, 어떤 증거는 다시 열며, 어떤 장치에서 어떤 실패 조건까지 검증할 것인가</mark>다.</p>
+
+<h3>Sources and version notes</h3>
+<ol class="source-list">
+<li><a href="https://arxiv.org/abs/2612.13492">Shi et al., “MobileMambaV2: Scaling Multi-Receptive Visual Mamba Networks.”</a><span class="source-meta">원문 우선 · arXiv v1 · 최초 공개 2026-12-08 UTC · 학회 발표 없음 · 개정 없음(2026-12-10 KST 확인)</span></li>
+<li><a href="https://github.com/ssj9596/MobileMambaV2">MobileMambaV2 official code repository.</a><span class="source-meta">공식 코드·학습/평가 조건 · 8-GPU DINOv3 distillation 예시 · Meta-World 25 episodes, horizon 500</span></li>
+<li><a href="https://arxiv.org/abs/2411.15941">He et al., “MobileMamba: Lightweight Multi-Receptive Visual Mamba Network.”</a><span class="source-meta">배경 연구 · 최초 공개 2024-11-24 · CVPR 2025 정식 발표</span></li>
+<li><a href="https://openaccess.thecvf.com/content/CVPR2025/html/He_MobileMamba_Lightweight_Multi-Receptive_Visual_Mamba_Network_CVPR_2025_paper.html">CVPR 2025 official proceedings: MobileMamba.</a><span class="source-meta">학회 공식 기록 · 발표연도 2025 · 최초 공개연도 2024와 구분</span></li>
+<li><a href="https://arxiv.org/abs/2312.00752">Gu &amp; Dao, “Mamba: Linear-Time Sequence Modeling with Selective State Spaces.”</a><span class="source-meta">배경 연구 · 최초 공개 2023 · selective SSM 정의</span></li>
+<li><a href="https://arxiv.org/abs/2405.21060">Dao &amp; Gu, “Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality.”</a><span class="source-meta">배경 연구 · 최초 공개 2024 · Mamba-2 / SSD</span></li>
+<li><a href="https://www.liquid.ai/models">Liquid AI official model catalog.</a><span class="source-meta">기업 공식 제품 목록 · 논문과 구분 · 2026-12-10 KST 재확인</span></li>
+<li><a href="https://arxiv.org/abs/2612.00514">Liquid AI, “LFM3 Technical Report.”</a><span class="source-meta">공식 기술보고서 · 이번 실행의 신규 변화가 아니라 기존 지식 경계 확인용</span></li>
+</ol>
+<div class="note"><b>수치 해석 원칙.</b> 모든 benchmark 수치는 저자 보고다. 가능한 범위에서 모델 규모, FLOPs, 해상도, task, 학습법, episode/horizon을 함께 적었다. 논문이 완전한 precision·batch·device 조건을 한 문장에 제공하지 않는 비교는 그 한계를 명시했다. 독립 재현 전에는 어느 모델이 모든 조건에서 우월하다고 결론내리지 않는다.</div>
+</div>
+</section>
+</main>
+
+<footer><div>FOUNDATION MODELS · MACHINE LEARNING</div><div>PUBLISHED 2026-12-10 KST · SOURCE CUTOFF 2026-12-10 08:34 KST</div></footer>
+</div>
+<script>
+/* Progressive enhancement for standalone research essays. No network or dependencies. */
+(() => {
+  const init = () => {
+    const root = document.querySelector('.research-essay');
+    if (!root || root.dataset.interactiveReady) return;
+    root.dataset.interactiveReady = 'true';
+    const progress = root.querySelector('[data-reading-progress]');
+    const links = [...root.querySelectorAll('[data-section-nav] a[href^="#"]')];
+    const sections = links.map(a => document.getElementById(a.hash.slice(1))).filter(Boolean);
+    const updateReading = () => {
+      if (progress) {
+        const span = document.documentElement.scrollHeight - window.innerHeight;
+        progress.value = span > 0 ? Math.min(100, Math.max(0, window.scrollY / span * 100)) : 100;
+      }
+      let active = sections[0];
+      sections.forEach(section => { if (section.getBoundingClientRect().top <= 140) active = section; });
+      links.forEach(a => {
+        if (active && a.hash === '#' + active.id) a.setAttribute('aria-current', 'location');
+        else a.removeAttribute('aria-current');
+      });
+    };
+    if (progress) progress.hidden = false;
+    let queued = false;
+    window.addEventListener('scroll', () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; updateReading(); });
+    }, {passive: true});
+    window.addEventListener('resize', updateReading);
+    updateReading();
+
+    root.querySelectorAll('[data-research-table]').forEach(panel => {
+      const table = panel.querySelector('table');
+      const body = table && table.tBodies[0];
+      if (!body) return;
+      const rows = [...body.rows];
+      const search = panel.querySelector('[data-table-search]');
+      const category = panel.querySelector('[data-table-category]');
+      const count = panel.querySelector('[data-table-count]');
+      const reset = panel.querySelector('[data-table-reset]');
+      const headers = [...table.querySelectorAll('thead th')];
+      const normalize = s => s.normalize('NFKC').toLocaleLowerCase().trim();
+      const apply = () => {
+        const query = normalize(search ? search.value : '');
+        const kind = category ? category.value : '';
+        let visible = 0;
+        rows.forEach(row => {
+          row.hidden = !(normalize(row.textContent).includes(query) && (!kind || row.dataset.category === kind));
+          if (!row.hidden) visible++;
+        });
+        if (count) count.textContent = `${visible} / ${rows.length}`;
+      };
+      if (search) search.addEventListener('input', apply);
+      if (category) category.addEventListener('change', apply);
+      headers.forEach((th, index) => {
+        const button = th.querySelector('[data-sort]');
+        if (!button) return;
+        button.addEventListener('click', () => {
+          const direction = th.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
+          headers.forEach(h => h.removeAttribute('aria-sort'));
+          th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+          const value = row => {
+            const cell = row.cells[index];
+            return cell ? (cell.dataset.sortValue ?? cell.textContent).trim() : '';
+          };
+          const ordered = [...rows].sort((a, b) => {
+            const av = value(a), bv = value(b);
+            // Empty or unknown numeric entries always sort last, never as zero.
+            if (button.dataset.sort === 'number') {
+              const an = av === '' ? NaN : Number(av), bn = bv === '' ? NaN : Number(bv);
+              if (!Number.isFinite(an)) return Number.isFinite(bn) ? 1 : 0;
+              if (!Number.isFinite(bn)) return -1;
+              return (an - bn) * direction;
+            }
+            return av.localeCompare(bv, document.documentElement.lang || 'ko', {numeric: true}) * direction;
+          });
+          ordered.forEach(row => body.append(row));
+          apply();
+        });
+      });
+      if (reset) reset.addEventListener('click', () => {
+        if (search) search.value = '';
+        if (category) category.value = '';
+        headers.forEach(h => h.removeAttribute('aria-sort'));
+        rows.forEach(row => body.append(row));
+        apply();
+      });
+      panel.querySelectorAll('[data-interactive-controls]').forEach(el => { el.hidden = false; });
+      apply();
+    });
+
+    root.querySelectorAll('[data-diagram-target]').forEach(button => {
+      const target = document.getElementById(button.dataset.diagramTarget);
+      if (!target || target.tagName !== 'DETAILS') return;
+      button.hidden = false;
+      button.setAttribute('aria-controls', target.id);
+      const sync = () => button.setAttribute('aria-expanded', String(target.open));
+      button.addEventListener('click', () => {
+        target.open = !target.open;
+        if (target.open) target.querySelector('summary')?.focus();
+        sync();
+      });
+      target.addEventListener('toggle', sync);
+      sync();
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once: true});
+  else init();
+})();
+
+</script>
+</body>
+</html>
+
