@@ -1,0 +1,326 @@
+---
+layout: null
+title: "Draft Trees Meet the Memory Wall: LFM3-DFlash2 on Edge Hardware"
+date: 2026-12-22
+categories: [artificial intelligence]
+tags: [foundation models, machine learning]
+---
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="LFM3-DFlash2의 하드웨어 인지형 초안 트리와 온디바이스 검증을 분석하고, LFM·Mamba의 기억 구조와 추론 시스템을 구분해 설명한다.">
+  <title>Draft Trees Meet the Memory Wall: LFM3-DFlash2 on Edge Hardware</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@300;400;500;600&family=Spectral:wght@500;600;700&display=swap');
+    :root{
+      --paper:#f7f5ef;--ink:#172026;--muted:#607078;--line:#d7d6cf;--deep:#102f3a;
+      --teal:#0e756e;--blue:#336c9b;--coral:#d86458;--gold:#d4a32b;--card:#fffefa;
+      --pink:#ff9fc2;--yellow:#ffe16d;--sky:#8fd5ff;--green:#95e6ae;
+      --shadow:0 18px 55px rgba(16,47,58,.11);--radius:22px;
+    }
+    *{box-sizing:border-box} html{scroll-behavior:smooth}
+    body{margin:0;background:
+      radial-gradient(circle at 8% 1%,rgba(143,213,255,.23),transparent 24rem),
+      radial-gradient(circle at 92% 8%,rgba(255,159,194,.18),transparent 25rem),var(--paper);
+      color:var(--ink);font-family:"IBM Plex Sans KR","Noto Sans KR",system-ui,sans-serif;line-height:1.82}
+    a{color:#075e79;text-decoration-thickness:.08em;text-underline-offset:.18em}
+    a:hover{color:#b5453b} code,.mono{font-family:"IBM Plex Mono",monospace}
+    #progress{position:fixed;z-index:100;top:0;left:0;width:0;height:4px;background:linear-gradient(90deg,var(--coral),var(--gold),var(--teal));box-shadow:0 0 12px rgba(216,100,88,.5)}
+    .topbar{position:sticky;z-index:20;top:0;background:rgba(247,245,239,.9);backdrop-filter:blur(13px);border-bottom:1px solid rgba(16,47,58,.12)}
+    .topbar-inner{max-width:1180px;margin:auto;padding:.6rem 1.3rem;display:flex;align-items:center;gap:1rem}
+    .brand{font:600 .76rem "IBM Plex Mono";letter-spacing:.12em;text-transform:uppercase;color:var(--deep);white-space:nowrap}
+    .section-nav{display:flex;gap:.38rem;overflow:auto;scrollbar-width:none}
+    .section-nav a{font:500 .68rem "IBM Plex Mono";text-decoration:none;color:#5a686c;padding:.35rem .55rem;border-radius:999px;white-space:nowrap}
+    .section-nav a.active{color:white;background:var(--deep)}
+    .hero{min-height:78vh;display:grid;place-items:center;padding:7rem 1.4rem 4.5rem;position:relative;overflow:hidden}
+    .hero:before{content:"";position:absolute;width:44rem;height:44rem;border:1px solid rgba(14,117,110,.12);border-radius:50%;left:-18rem;top:-16rem;box-shadow:0 0 0 5rem rgba(14,117,110,.025),0 0 0 11rem rgba(14,117,110,.018)}
+    .hero-inner{max-width:1040px;position:relative;z-index:1}
+    .eyebrow{font:500 .76rem "IBM Plex Mono";letter-spacing:.16em;text-transform:uppercase;color:var(--teal);margin-bottom:1.2rem}
+    h1,h2,h3{font-family:"Gowun Batang","Spectral",serif;color:var(--deep);line-height:1.25}
+    h1{font-family:"Spectral","Gowun Batang",serif;font-size:clamp(3rem,8vw,6.7rem);letter-spacing:-.045em;margin:0;max-width:960px}
+    h1 span{color:var(--coral)}
+    .dek{max-width:830px;font:400 clamp(1.1rem,2vw,1.45rem) "Gowun Batang",serif;color:#354b53;margin:2rem 0}
+    .meta{display:flex;flex-wrap:wrap;gap:.7rem;font:500 .72rem "IBM Plex Mono";color:var(--muted)}
+    .meta span{border:1px solid rgba(16,47,58,.18);padding:.42rem .72rem;border-radius:999px;background:rgba(255,255,255,.5)}
+    .opening-figure{max-width:1180px;margin:-1.8rem auto 4rem;padding:0 1.2rem}
+    .figure-shell{background:linear-gradient(145deg,#102f3a,#163f48);border-radius:28px;padding:clamp(1rem,3vw,2rem);box-shadow:var(--shadow);overflow:hidden}
+    .opening-figure svg{width:100%;height:auto;display:block}
+    figcaption{font-size:.82rem;color:#53676e;margin:.9rem .5rem 0;line-height:1.55}
+    .sr-summary{border-left:3px solid var(--teal);padding:.7rem 1rem;margin:1rem .5rem 0;color:#40555c;font-size:.86rem;background:rgba(255,255,255,.45)}
+    main{max-width:1180px;margin:auto;padding:0 1.2rem 6rem}
+    .legend{display:flex;gap:.55rem;flex-wrap:wrap;background:rgba(255,255,255,.66);border:1px solid var(--line);padding:1rem 1.15rem;border-radius:16px;margin:0 0 4rem;font-size:.82rem}
+    .legend b{font-family:"IBM Plex Mono";font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;margin-right:.35rem}
+    .legend-item{white-space:nowrap}
+    mark.hl{color:inherit;background:none;padding:0 .04em;border-radius:.15em;background-image:linear-gradient(transparent 65%,var(--hl) 65%,var(--hl) 92%,transparent 92%)}
+    .hl-pink{--hl:var(--pink)}.hl-yellow{--hl:var(--yellow)}.hl-blue{--hl:var(--sky)}.hl-green{--hl:var(--green)}
+    section{display:grid;grid-template-columns:190px minmax(0,1fr);gap:clamp(1.4rem,5vw,5rem);padding:5.2rem 0;border-top:1px solid var(--line);scroll-margin-top:70px}
+    .section-kicker{position:sticky;top:82px;align-self:start}
+    .section-no{font:500 3.4rem "Spectral";color:rgba(16,47,58,.18);line-height:1}
+    .section-label{font:500 .71rem "IBM Plex Mono";color:var(--teal);letter-spacing:.13em;text-transform:uppercase;margin-top:.6rem}
+    .section-body{max-width:870px}
+    h2{font-size:clamp(2rem,4vw,3.3rem);margin:0 0 1.6rem;letter-spacing:-.035em}
+    h3{font-size:1.45rem;margin:2.6rem 0 .7rem}
+    p{margin:.8rem 0 1.35rem}.lead{font:400 1.24rem "Gowun Batang",serif;color:#2d474e}
+    .callout{margin:2rem 0;padding:1.35rem 1.5rem;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:0 8px 28px rgba(16,47,58,.06)}
+    .callout strong:first-child{font:600 .72rem "IBM Plex Mono";letter-spacing:.08em;text-transform:uppercase;color:var(--coral);display:block;margin-bottom:.45rem}
+    .label{display:inline-block;font:600 .66rem "IBM Plex Mono";letter-spacing:.07em;text-transform:uppercase;border-radius:999px;padding:.24rem .5rem;margin-right:.35rem;vertical-align:.1em}
+    .fact{background:#daf1ff;color:#185a76}.claim{background:#ffe8a6;color:#75530b}.interpret{background:#ffd9e6;color:#7b2948}.proposal{background:#d8f4df;color:#205d32}
+    .equation{overflow:auto;margin:1.6rem 0;padding:1.1rem 1.3rem;border-left:4px solid var(--teal);background:#edf4f2;font:500 clamp(.82rem,1.8vw,1rem) "IBM Plex Mono";white-space:nowrap;color:#163e45}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1.5rem 0}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:1.25rem}
+    .card h3{font-size:1.12rem;margin:0 0 .55rem}.card p{font-size:.9rem;margin:0}
+    .table-wrap{overflow-x:auto;margin:1.7rem 0;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+    table{width:100%;border-collapse:collapse;min-width:720px;font-size:.82rem;line-height:1.5}
+    th,td{text-align:left;vertical-align:top;padding:.9rem;border-bottom:1px solid var(--line)}
+    th{font:600 .68rem "IBM Plex Mono";letter-spacing:.04em;text-transform:uppercase;background:#e9f0ee;color:#21444b}
+    tr:last-child td{border-bottom:0}.num{font-family:"IBM Plex Mono";font-weight:500;white-space:nowrap}
+    .metric-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem;margin:1.5rem 0}
+    .metric{padding:1rem;border-radius:15px;background:var(--deep);color:white}
+    .metric b{font:600 1.55rem "Spectral";display:block}.metric span{font-size:.72rem;color:#c9dcde}
+    ol.research,ul.clean{padding-left:1.2rem} ol.research li,ul.clean li{margin:.65rem 0;padding-left:.25rem}
+    .timeline{border-left:2px solid #a9c8c4;margin:1.6rem 0 1.6rem .45rem;padding-left:1.3rem}
+    .timeline div{margin:1.2rem 0}.timeline time{font:500 .68rem "IBM Plex Mono";color:var(--teal);display:block}
+    .source-list{list-style:none;padding:0}.source-list li{padding:1rem 0;border-bottom:1px solid var(--line)}
+    .source-list small{display:block;color:var(--muted);margin-top:.25rem}
+    .scope-note{font-size:.8rem;color:#586a70;border-top:1px dashed #aab8b8;margin-top:2rem;padding-top:1rem}
+    footer{background:var(--deep);color:#d8e6e7;padding:3rem 1.2rem}
+    footer .inner{max-width:950px;margin:auto}footer a{color:#a7def1}
+    @media(max-width:760px){
+      .topbar-inner{padding:.45rem .7rem}.brand{display:none}.hero{min-height:auto;padding-top:5.5rem}
+      section{grid-template-columns:1fr;padding:3.7rem 0}.section-kicker{position:static;display:flex;align-items:center;gap:.7rem}
+      .section-no{font-size:2.2rem}.grid,.metric-strip{grid-template-columns:1fr}.opening-figure{margin-top:-1rem}
+      h1{font-size:clamp(2.7rem,14vw,4.5rem)}
+    }
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+  </style>
+</head>
+<body class="research-essay">
+<div id="progress" aria-hidden="true"></div>
+<nav class="topbar" aria-label="글 섹션">
+  <div class="topbar-inner"><span class="brand">Research Note · 2026.12.22</span><div class="section-nav">
+    <a href="#definition">01 Definition</a><a href="#problem">02 Problem</a><a href="#concepts">03 Concepts</a>
+    <a href="#introduction">04 Intro</a><a href="#background">05 Background</a><a href="#challenges">06 Challenges</a>
+    <a href="#questions">07 Questions</a><a href="#methods">08 Methods</a><a href="#applications">09 Applications</a>
+    <a href="#open-problems">10 Open</a><a href="#future">11 Future</a>
+  </div></div>
+</nav>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">LFM × Speculative Decoding × Edge Co-design</div>
+    <h1>Draft Trees Meet the <span>Memory Wall</span></h1>
+    <p class="dek">LFM3-DFlash2는 새로운 언어모델 아키텍처가 아니다. 이미 학습된 4비트 LFM3가 같은 출력을 더 적은 가중치 읽기로 생성하도록, 병렬 초안·경로 선택·트리 검증을 실제 칩의 메모리 대역폭과 행렬 타일에 맞춘 추론 시스템이다.</p>
+    <div class="meta"><span>실행일 2026-12-22 KST</span><span>신규 근거: 2026-12-21</span><span>기업 공식 릴리스·모델카드·코드</span><span>논문과 구분</span></div>
+  </div>
+</header>
+<figure class="opening-figure" aria-labelledby="fig1-cap">
+  <div class="figure-shell">
+    <svg viewBox="0 0 1100 600" role="img" aria-labelledby="fig1-title fig1-desc">
+      <title id="fig1-title">LFM3-DFlash2 하드웨어 인지형 초안 트리</title>
+      <desc id="fig1-desc">LFM3의 은닉표현을 받은 DFlash2가 여러 위치의 후보를 한 번에 만들고, 경로 선택기가 연결된 트리를 구성한다. 목표 LFM3가 트리를 한 번 검증한다. M5 Max는 15노드, Galaxy S26 Ultra는 34노드 트리를 사용한다.</desc>
+      <defs><linearGradient id="g1" x1="0" x2="1"><stop stop-color="#8fd5ff"/><stop offset="1" stop-color="#95e6ae"/></linearGradient><filter id="sh"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-opacity=".2"/></filter><marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#b7dadd"/></marker></defs>
+      <text x="55" y="55" fill="#d8e9ea" font-family="IBM Plex Mono" font-size="16" letter-spacing="2">ONE TARGET PASS · MULTIPLE ACCEPTED TOKENS</text>
+      <rect x="55" y="100" width="210" height="115" rx="22" fill="#fffefa" filter="url(#sh)"/>
+      <text x="82" y="143" fill="#0e756e" font-family="IBM Plex Mono" font-size="14">TARGET BACKBONE</text><text x="82" y="180" fill="#102f3a" font-family="Spectral" font-size="28" font-weight="600">4-bit LFM3</text>
+      <path d="M265 157H345" stroke="#b7dadd" stroke-width="4" marker-end="url(#arr)"/>
+      <rect x="365" y="82" width="290" height="150" rx="24" fill="url(#g1)" filter="url(#sh)"/>
+      <text x="397" y="124" fill="#102f3a" font-family="IBM Plex Mono" font-size="14">PARALLEL DRAFTER</text><text x="397" y="161" fill="#102f3a" font-family="Spectral" font-size="30" font-weight="600">DFlash2</text>
+      <text x="397" y="194" fill="#244c55" font-family="IBM Plex Sans KR" font-size="15">15개 위치 후보 + 2-tap 동적 합성곱</text>
+      <path d="M655 157H730" stroke="#b7dadd" stroke-width="4" marker-end="url(#arr)"/>
+      <rect x="750" y="100" width="285" height="115" rx="22" fill="#fffefa" filter="url(#sh)"/>
+      <text x="780" y="143" fill="#d86458" font-family="IBM Plex Mono" font-size="14">TREE VERIFY</text><text x="780" y="180" fill="#102f3a" font-family="Spectral" font-size="27" font-weight="600">Target distribution</text>
+      <path d="M510 232V285" stroke="#b7dadd" stroke-width="4" marker-end="url(#arr)"/>
+      <circle cx="510" cy="320" r="17" fill="#ffe16d"/><path d="M510 337L430 385M510 337L510 385M510 337L590 385" stroke="#ffe16d" stroke-width="5"/>
+      <circle cx="430" cy="405" r="15" fill="#ff9fc2"/><circle cx="510" cy="405" r="15" fill="#8fd5ff"/><circle cx="590" cy="405" r="15" fill="#95e6ae"/>
+      <path d="M430 420L395 461M430 420L455 461M510 420L500 461M590 420L565 461M590 420L625 461" stroke="#b7dadd" stroke-width="4"/>
+      <g fill="#fffefa"><circle cx="395" cy="477" r="12"/><circle cx="455" cy="477" r="12"/><circle cx="500" cy="477" r="12"/><circle cx="565" cy="477" r="12"/><circle cx="625" cy="477" r="12"/></g>
+      <text x="686" y="305" fill="#d8e9ea" font-family="IBM Plex Mono" font-size="13">PATH SCORE</text><text x="686" y="334" fill="#fffefa" font-family="IBM Plex Sans KR" font-size="17">부모→자식 조건부 점수로</text><text x="686" y="360" fill="#fffefa" font-family="IBM Plex Sans KR" font-size="17">확률이 큰 연결 경로를 유지</text>
+      <rect x="70" y="510" width="420" height="62" rx="18" fill="#214d57"/><text x="95" y="548" fill="#8fd5ff" font-family="IBM Plex Mono" font-size="17">M5 MAX · TREE 15 · TILE 16</text>
+      <rect x="515" y="510" width="520" height="62" rx="18" fill="#214d57"/><text x="541" y="548" fill="#95e6ae" font-family="IBM Plex Mono" font-size="17">GALAXY S26 ULTRA · TREE 34 · WEIGHT-BOUND</text>
+    </svg>
+  </div>
+  <figcaption id="fig1-cap"><strong>그림 1.</strong> 공식 블로그와 모델카드를 바탕으로 재구성한 설명도. 초안 모델은 여러 다음 토큰을 확정하는 것이 아니라 후보 트리를 제안하고, 목표 LFM3가 조상 경로만 보도록 한 번에 검증한다. 트리 크기 15와 34는 보편 상수가 아니라 해당 커널·칩·배치 1의 선택이다.</figcaption>
+  <p class="sr-summary"><strong>텍스트 요약:</strong> 목표 모델의 일부 은닉표현 → 병렬 DFlash2 초안 → 저랭크 경로 점수 → 연결된 Top-K 트리 → 목표 모델의 단일 검증 패스 → 수락된 여러 토큰. 같은 방법도 M5 Max와 스마트폰 NPU에서 서로 다른 트리 예산을 쓴다.</p>
+</figure>
+<main>
+  <div class="legend" aria-label="강조 범례"><b>읽기 범례</b>
+    <span class="legend-item"><mark class="hl hl-pink" data-importance="critical" title="핵심 경계">분홍: 반드시 지킬 개념 경계</mark></span>
+    <span class="legend-item"><mark class="hl hl-yellow" data-importance="evidence" title="저자·기업 보고">노랑: 저자·기업 보고치</mark></span>
+    <span class="legend-item"><mark class="hl hl-blue" data-importance="interpretation" title="분석">파랑: 본문의 해석</mark></span>
+    <span class="legend-item"><mark class="hl hl-green" data-importance="proposal" title="연구 제안">초록: 검증이 필요한 제안</mark></span>
+  </div>
+
+  <section id="definition" data-section="01 Definition"><aside class="section-kicker"><div class="section-no">01</div><div class="section-label">Definition</div></aside><div class="section-body">
+    <h2>무엇이 모델이고, 무엇이 추론 장치인가</h2>
+    <p class="lead">이번 업데이트의 출발점은 이름을 정확히 나누는 일이다. LFM3-DFlash2는 LFM3의 신세대 백본도, Mamba의 변형도 아니다. 목표 모델 옆에서 후보 토큰 트리를 만드는 <em>speculative drafter</em>와 검증 커널의 결합이다.</p>
+    <p><span class="label fact">사실</span><strong>LFM</strong>은 Liquid AI가 개발하는 Foundation Model 제품군이다. 2026년 11월 공개된 LFM3 기술보고서는 2B급 네이티브 멀티모달 모델에 gated short convolution, sliding-window/global attention을 섞고 일부 층만 성장하는 캐시를 사용한다고 기술한다. <strong>Mamba</strong>는 입력에 따라 상태 전이를 조절하는 selective state-space architecture다. 따라서 <mark class="hl hl-pink" data-importance="critical" title="개념 경계">LFM = LTC = LNN = Mamba라는 등식은 성립하지 않는다.</mark> LFM 세대 전체에 특정 세대의 블록 구성을 소급해서도 안 된다.</p>
+    <p><span class="label fact">사실</span><strong>DFlash</strong>는 2026년 ICML에 채택된 block-diffusion speculative decoding 연구다. <strong>DFlash2</strong>는 Inco의 2026년 8월 기업 기술 글에서 제안된 경로 선택기와 동적 합성곱 확장이다. 12월 21일 Liquid AI가 공개한 <strong>LFM3-DFlash2</strong>는 이를 LFM3-1.7B와 LFM3-VL-2B, Apple Metal 및 Snapdragon 환경에 맞춘 공식 모델·코드·측정 릴리스다.</p>
+    <div class="callout"><strong>증거 등급</strong> DFlash 원논문은 동료심사 학회 논문이다. LFM3 기술보고서는 arXiv 기술보고서다. DFlash2 메커니즘과 LFM3-DFlash2 수치는 기업 공식 블로그·모델카드·코드에서 왔으며 독립 재현 논문이 아니다. 이 글은 세 유형을 같은 증거로 취급하지 않는다.</div>
+  </div></section>
+
+  <section id="problem" data-section="02 Problem Definition"><aside class="section-kicker"><div class="section-no">02</div><div class="section-label">Problem Definition</div></aside><div class="section-body">
+    <h2>품질을 고정한 채, 메모리 벽을 얼마나 덜 칠 것인가</h2>
+    <p class="lead">온디바이스 생성에서 병목은 종종 산술량보다 매 토큰마다 거대한 목표 가중치를 읽는 비용이다. 초안 트리는 한 번의 목표 가중치 읽기로 여러 후보 경로를 검증해, “한 패스당 수락 토큰”을 늘리려 한다.</p>
+    <div class="equation" role="math" aria-label="다목적 최적화">maximize&nbsp; Q<sub>target</sub>, Throughput, Success/J &nbsp; subject to &nbsp; p95 latency ≤ L, peak memory ≤ M, energy/task ≤ E, P(output)=P<sub>target</sub>(output)</div>
+    <p>여기서 마지막 제약이 중요하다. 적절한 목표 검증과 수정된 rejection sampling을 쓰면 초안 모델은 목표 분포를 바꾸지 않는다. 즉 더 빠른 생성은 더 좋은 답을 뜻하지 않는다. <mark class="hl hl-pink" data-importance="critical" title="품질 경계">DFlash2는 목표 LFM3의 지식·추론 정확도를 향상시키는 모델 업그레이드가 아니라, 동일 목표 모델의 출력 분포를 보존하려는 실행 최적화다.</mark></p>
+    <p><span class="label interpret">해석</span>공통 문제는 LFM·Mamba 연구가 다루던 “긴 이력, 낮은 비용, 높은 정확도”와 맞닿지만, 압축의 위치가 다르다. Mamba는 이력을 유한 상태로 압축한다. speculative decoding은 미래 후보를 작은 모델로 압축하고 큰 모델 호출 횟수를 줄인다. 따라서 두 축은 대체 관계가 아니라 직교하는 설계축이다.</p>
+    <div class="grid"><div class="card"><h3>모델 축</h3><p>이력 표현, attention/SSM/합성곱 혼합, 상태 크기, 학습 데이터와 사후학습이 품질·기억·일반화를 결정한다.</p></div><div class="card"><h3>시스템 축</h3><p>초안 정확도, 트리 모양, 검증 커널, 양자화, 메모리 대역폭, 배치와 열 상태가 실제 tok/s·p95·Joule을 결정한다.</p></div></div>
+  </div></section>
+
+  <section id="concepts" data-section="03 Core Concepts"><aside class="section-kicker"><div class="section-no">03</div><div class="section-label">Core Concepts</div></aside><div class="section-body">
+    <h2>선택적 상태와 선택적 경로는 같은 ‘선택’이 아니다</h2>
+    <h3>Selective SSM: 과거를 상태로 접는다</h3>
+    <div class="equation" role="math" aria-label="선택적 상태공간 모델">h<sub>t</sub> = Ā<sub>t</sub> h<sub>t−1</sub> + B̄<sub>t</sub> x<sub>t</sub>, &nbsp;&nbsp; y<sub>t</sub> = C<sub>t</sub> h<sub>t</sub></div>
+    <p>Mamba의 선택성은 입력마다 무엇을 기억하고, 잊고, 읽을지를 조절한다. 이는 추론 중 가중치를 새로 학습한다는 뜻이 아니다. 순환 상태 크기가 문맥 길이에 독립이라는 말도 <mark class="hl hl-pink" data-importance="critical" title="유한 상태 한계">무한한 정보를 손실 없이 보존한다는 뜻이 아니다.</mark></p>
+    <h3>Attention과 상태의 비용 경계</h3>
+    <p>표준 full attention의 prefill 연산은 길이 <span class="mono">n</span>에 대해 대체로 이차적이고, KV cache는 선형으로 커지며, decode 시 새 토큰 하나의 attention은 이력 길이에 선형이다. 고정 상태 크기의 순수 SSM은 전체 시퀀스에 선형 연산과 길이 독립적인 순환 상태를 가질 수 있다. 그러나 LFM3처럼 attention을 포함한 혼합 모델 전체를 O(1) 메모리로 부를 수 없다. GQA도 KV의 계수를 줄일 뿐 길이 의존을 없애지 않는다.</p>
+    <h3>DFlash2: 미래 후보를 트리로 접는다</h3>
+    <p>DFlash2는 블록의 여러 위치 후보를 한 번에 만든 뒤, 인접 후보의 조건부 호환도를 더해 경로를 고른다. 기업 기술 글은 다음과 같은 저랭크 점수를 제시한다.</p>
+    <div class="equation" role="math" aria-label="DFlash2 후보 점수">S<sub>t</sub>(a,b) = U<sub>t</sub>(b) + ⟨ A(a) ⊙ H(h<sub>t</sub>), B(b) ⟩</div>
+    <p>각 위치의 단독 점수 <span class="mono">U</span>뿐 아니라 부모 후보 <span class="mono">a</span>에서 자식 후보 <span class="mono">b</span>로 이어질 가능성을 256차원 저랭크 표현으로 계산한다. 높은 경로 확률을 가진 노드만 연결된 트리로 남기고, 목표 모델은 각 노드가 prompt와 조상만 보도록 트리 causal mask로 검증한다. 이때의 선택은 <em>미래 후보 경로 선택</em>이지 Mamba식 상태 전이 선택이 아니다.</p>
+    <div class="callout"><strong>직관</strong> 상태공간 모델은 긴 과거를 작은 가방에 접는다. DFlash2는 가능한 가까운 미래를 가지치기한 지도에 접는다. 전자는 기억의 표현 문제이고, 후자는 목표 모델 호출을 묶는 스케줄링 문제다.</div>
+  </div></section>
+
+  <section id="introduction" data-section="04 Introduction"><aside class="section-kicker"><div class="section-no">04</div><div class="section-label">Introduction</div></aside><div class="section-body">
+    <h2>새로운 것은 4.5×라는 숫자보다, 숫자가 달라지는 이유다</h2>
+    <p class="lead">Liquid AI의 2026년 12월 21일 공개는 DFlash2 초안 모델 8종, Apple용 참조 엔진, LFM3 텍스트·비전 모델의 기기 측정을 함께 제공했다. 가장 흥미로운 결과는 같은 초안 방식이 노트북에서는 15노드, 스마트폰에서는 34노드 트리를 택했다는 점이다.</p>
+    <div class="metric-strip"><div class="metric"><b>3.4×</b><span>M5 Max 텍스트 sampling<br>1,353 / 400 tok/s</span></div><div class="metric"><b>4.5×</b><span>Galaxy 텍스트 sampling<br>178 / 40 tok/s</span></div><div class="metric"><b>3.0×</b><span>M5 Max 비전 sampling<br>1,283 / 426 tok/s</span></div><div class="metric"><b>3.8×</b><span>Galaxy 비전 sampling<br>195 / 51 tok/s</span></div></div>
+    <p><span class="label claim">기업 보고</span><mark class="hl hl-yellow" data-importance="evidence" title="기업 보고치">위 수치는 모두 Liquid AI가 보고한 평균이며, 4비트 목표 모델·배치 1·decode-only·전용 커널 조건이다.</mark> 텍스트는 SpecForge 5개 세트 2,320 prompt, 비전은 MMSpec test 600 sample을 사용했다. 권장 sampling은 temperature 0.1, top-k 50, repetition penalty 1.1이다. 다만 스마트폰의 무초안 기준선은 텍스트 세트당 50 prompt, MMSpec 주제당 2 sample의 부분표본이다.</p>
+    <p><span class="label interpret">해석</span><mark class="hl hl-blue" data-importance="interpretation" title="핵심 해석">연구 흐름은 단순히 효율적인 연산자를 발명하는 단계에서, 어느 정보를 기억·회수할지와 어느 후보를 어느 칩에서 검증할지를 공동 설계하는 단계로 이동하고 있다.</mark> LFM3-DFlash2는 이 전환을 추론 시스템 쪽에서 선명하게 보여준다.</p>
+  </div></section>
+
+  <section id="background" data-section="05 Motivation and Background"><aside class="section-kicker"><div class="section-no">05</div><div class="section-label">Motivation & Background</div></aside><div class="section-body">
+    <h2>연산은 남고, 가중치 읽기가 비싼 기기</h2>
+    <p>autoregressive decode에서 배치가 작으면 목표 모델 한 번 실행할 때마다 가중치를 메모리에서 읽어야 한다. 산술 장치가 모두 차기도 전에 대역폭이 먼저 소진될 수 있다. 초안이 충분히 작고 정확하다면, 한 번의 목표 가중치 읽기로 여러 토큰 후보를 검증해 이 “memory-bound” 구간의 남는 연산을 활용할 수 있다.</p>
+    <div class="timeline">
+      <div><time>2026-02-05 · v1 / 2026-05-28 · v2</time><strong>DFlash 원논문</strong> — block diffusion drafter가 목표 특징을 받아 여러 위치를 한 패스로 생성. ICML 2026 camera-ready.</div>
+      <div><time>2026-08-18 · 기업 기술 글</time><strong>DFlash2</strong> — 경로 선택기와 2-tap block-local dynamic convolution을 추가. 논문 기록은 확인되지 않았다.</div>
+      <div><time>2026-11-30 · arXiv v1</time><strong>LFM3 Technical Report</strong> — 온디바이스 2B급 네이티브 멀티모달 LFM3 백본을 기술. 학회 발표 기록은 확인되지 않았다.</div>
+      <div><time>2026-12-21 · 공식 제품/기술 발표</time><strong>LFM3-DFlash2</strong> — LFM3-1.7B·LFM3-VL-2B용 drafter, 모델카드, Metal 코드와 M5/스마트폰 측정 공개.</div>
+      <div><time>2026-12-22 · 모델 컬렉션 확인</time>Hugging Face 컬렉션 8종과 최신 모델카드 상태를 재확인했다.</div>
+    </div>
+    <p><span class="label claim">기업 보고</span>Liquid AI는 실측 M5 Max를 585 GB/s, 33 TMAC/s FP16으로, Galaxy S26 Ultra의 Snapdragon 8 Elite Gen 5를 75 GB/s, 40 TMAC/s INT8로 기술한다. M5의 16행 타일에는 15개 초안 노드가 자연스럽지만, 스마트폰에서는 약 20 ms의 가중치 제한 패스 동안 더 많은 행 계산이 상대적으로 저렴해 34노드를 쓴다고 설명한다.</p>
+    <p><span class="label interpret">해석</span>즉 “더 약한 기기에는 더 작은 트리”라는 직관이 반드시 맞지 않는다. 메모리/연산 비율과 커널 타일이 핵심이다. 다만 이 설명은 해당 구현의 프로파일 결과이며 다른 NPU·배치·열 상태로 일반화하려면 재측정이 필요하다.</p>
+  </div></section>
+
+  <section id="challenges" data-section="06 Challenges"><aside class="section-kicker"><div class="section-no">06</div><div class="section-label">Challenges</div></aside><div class="section-body">
+    <h2>수락 토큰이 많아도 시스템이 빨라지지 않을 수 있다</h2>
+    <div class="grid">
+      <div class="card"><h3>정확도–오버헤드 충돌</h3><p>큰 drafter와 넓은 트리는 acceptance를 올리지만 초안·정렬·검증 비용도 키운다. 평균 수락 길이만으로 end-to-end 지연을 예측할 수 없다.</p></div>
+      <div class="card"><h3>suffix decay</h3><p>블록 뒤 위치일수록 앞 후보 오류에 조건부로 노출된다. DFlash2 글의 Qwen 실험에서 top-1은 첫 위치 85.4%에서 일곱째 72.9%로 하락했다.</p></div>
+      <div class="card"><h3>양자화 목표 불일치</h3><p>BF16 목표 rollout으로 학습해도 실제 검증은 4비트다. Liquid AI는 validation loss 대신 4비트 목표 acceptance로 체크포인트를 골랐다.</p></div>
+      <div class="card"><h3>커널 이식성</h3><p>Metal 4와 특정 Snapdragon NPU에서의 트리 검증·vocab pruning 이득은 CPU/GPU/다른 NPU의 p95를 보장하지 않는다.</p></div>
+      <div class="card"><h3>평균의 함정</h3><p>세트별 동일 가중 평균은 토큰 수 가중 평균과 다르다. phone baseline은 더 작은 표본이며 사전 채움과 동시 요청도 제외됐다.</p></div>
+      <div class="card"><h3>분포 보존 구현</h3><p>수학적으로 lossless여도 rejection sampling, near-tie 산술, tree mask, 양자화 커널의 오류는 실제 동등성을 깨뜨릴 수 있다.</p></div>
+    </div>
+    <p>MMSpec 연구는 throughput speedup만으로 latency를 신뢰성 있게 설명하기 어렵다고 지적한다. 따라서 tok/s와 함께 time-to-first-token, inter-token latency 분포, p95, peak memory, 열 스로틀, 에너지를 측정해야 한다.</p>
+    <p>장기 문맥 관점의 기존 난제도 사라지지 않는다. 상태 압축과 정확 회수의 충돌, 기억과 상태 추적의 차이, 훈련 길이 밖 일반화, 데이터·증류·아키텍처 효과 분리, 저정밀 누적 오차는 백본 문제다. DFlash2가 decode를 빠르게 해도 이 문제들을 해결하지 않는다.</p>
+  </div></section>
+
+  <section id="questions" data-section="07 Research Questions"><aside class="section-kicker"><div class="section-no">07</div><div class="section-label">Research Questions</div></aside><div class="section-body">
+    <h2>다음 실험은 ‘몇 배’보다 ‘언제·왜’를 물어야 한다</h2>
+    <ol class="research">
+      <li><strong>적응형 예산:</strong> 대역폭, 산술 이용률, 온도, 직전 acceptance를 관측해 요청마다 tree size와 top-K를 바꾸면 고정 15/34보다 p95와 Joule을 함께 낮출 수 있는가?</li>
+      <li><strong>양자화 안정성:</strong> BF16 rollout, Q4 목표, W4A8 NPU 사이의 logit 순서 변동이 rejection sampling과 장기 출력 동등성에 어떤 영향을 주는가?</li>
+      <li><strong>문맥·작업 의존성:</strong> 한국어 전문문서, 코드, 수학, 멀티모달 agent에서 acceptance가 실제 성공률·오류복구율과 어떤 상관을 갖는가?</li>
+      <li><strong>prefill–decode 공동설계:</strong> 긴 로컬 RAG에서 decode 4×가 전체 요청 지연을 얼마나 줄이는가? attention prefill과 KV cache가 다시 병목이 되는 지점은 어디인가?</li>
+      <li><strong>동시성:</strong> 배치 1의 남는 연산을 트리에 쓰는 설계가 여러 사용자·여러 agent 동시 실행에서도 유효한가, 아니면 batching이 더 나은가?</li>
+      <li><strong>백본–drafter 조합:</strong> 고정 상태 Mamba/SSM drafter가 장기 스트리밍에서 메모리를 줄일 수 있는가, 아니면 병렬 블록 후보 품질과 커널 효율을 잃는가?</li>
+      <li><strong>공정 비교:</strong> 같은 데이터, 같은 4비트 목표, 같은 sampling, 같은 전력 모드에서 EAGLE 계열·MTP·DFlash·DSpark·DFlash2의 Pareto 전선은 어떻게 달라지는가?</li>
+    </ol>
+    <div class="callout"><strong>평가 원칙</strong> “동일 모델의 더 빠른 토큰”과 “더 좋은 작업 성공률”을 혼동하지 않는다. 속도 비교는 출력 분포 동등성 검증을, 시스템 비교는 동일 하드웨어·정밀도·배치·문맥 길이·열 상태를 요구한다.</div>
+  </div></section>
+
+  <section id="methods" data-section="08 Approaches (Methods)"><aside class="section-kicker"><div class="section-no">08</div><div class="section-label">Approaches (Methods)</div></aside><div class="section-body">
+    <h2>방법: 병렬 초안, 연결 경로, 칩별 트리</h2>
+    <h3>1. DFlash에서 DFlash2로</h3>
+    <p>DFlash는 목표 모델의 중간 특징을 조건으로 block diffusion을 수행해 15개 미래 위치의 후보를 병렬 생성한다. DFlash2는 여기에 (a) 부모 후보를 조건으로 다음 후보를 재평가하는 저랭크 path selector와 (b) 인접 위치 정보를 섞는 2-tap block-local dynamic depthwise convolution을 더한다.</p>
+    <p><span class="label claim">기업 보고</span>Inco의 Qwen3.5-4B 실험에서 평균 acceptance는 MTP 4.54, DFlash 4.92, DSpark 5.49, DFlash2 5.97 토큰이었다. selector+convolution의 cycle latency 증가는 1.3%라고 보고했다. 이는 LFM3 측정이 아니라 별도 기업 실험이며, 독립 재현 전에는 방법의 가능성으로 읽어야 한다.</p>
+    <h3>2. LFM3 적응</h3>
+    <p>공개된 LFM3-1.7B-DFlash2 모델카드는 drafter가 338.8M BF16 parameter, 5개 full-attention layer, hidden size 2,048, GQA 16 query/4 KV head, intermediate 6,144라고 기록한다. 목표 LFM3의 2·6·10·18·22층 은닉상태를 입력으로 받고 block size 16에서 anchor 1개와 draft 15개를 다룬다. 다시 말해 이 drafter 자체도 Mamba가 아니라 작은 attention 모델이다.</p>
+    <p>훈련 rollout은 BF16 목표와 SGLang으로 생성했지만, 최종 체크포인트는 배포할 4비트 목표에 대한 acceptance로 선택했다. M5는 Q4_0 QAD, phone은 calibration을 거친 W4A8 형식을 사용한다. 128K 목표 vocabulary 중 M5 text 48K·vision 96K, phone 72K만 초안 후보로 쓰되 희귀 토큰은 목표 모델이 그대로 생성한다.</p>
+    <h3>3. 측정 결과와 제한을 한 표에 묶기</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>기기·모달리티</th><th>목표만 sampling</th><th>DFlash2 sampling</th><th>보고 배속</th><th>조건·해석 한계</th></tr></thead>
+      <tbody>
+        <tr><td>M5 Max · LFM3-1.7B</td><td class="num">400 tok/s</td><td class="num">1,353 tok/s</td><td class="num">3.4×</td><td>tree 15, Q4_0 QAD, batch 1, decode-only, SpecForge 2,320 prompts</td></tr>
+        <tr><td>M5 Max · LFM3-VL-2B</td><td class="num">426 tok/s</td><td class="num">1,283 tok/s</td><td class="num">3.0×</td><td>tree 15, MMSpec 600 samples, 이미지 인코딩·prefill 제외</td></tr>
+        <tr><td>Galaxy S26 Ultra · text</td><td class="num">39.5≈40 tok/s</td><td class="num">177.9≈178 tok/s</td><td class="num">4.5×</td><td>tree 34, W4A8, NPU, warm sustained; baseline 세트당 50 prompts</td></tr>
+        <tr><td>Galaxy S26 Ultra · vision</td><td class="num">51 tok/s</td><td class="num">195 tok/s</td><td class="num">3.8×</td><td>tree 34, baseline MMSpec 주제당 2 samples; 독립 측정 아님</td></tr>
+        <tr><td>iPhone 18 Pro · text</td><td class="num">104.9 tok/s</td><td class="num">395.6 tok/s</td><td class="num">3.77×</td><td>모델카드/lfm3-metal README, sampling, tree 15, batch 1</td></tr>
+      </tbody>
+    </table></div>
+    <p class="scope-note">모든 수치는 저자·회사 보고치다. M5 text sampling의 benchmark별 범위는 MT-Bench 1,172에서 MATH-500 1,482 tok/s였고, 평균 acceptance는 M5 5.09, Galaxy 5.37로 보고됐다. 평균만으로 분산·p95·전력을 복원할 수 없다. 어느 방법도 모든 모델·칩·배치에서 우월하다고 결론내리지 않는다.</p>
+    <h3>4. 기존 LFM·Mamba 방법 흐름과의 연결</h3>
+    <p>LFM2의 hardware-in-the-loop 탐색·Top-K 증류·curriculum/사후학습, Mamba-3의 exponential–trapezoidal 이산화·복소 상태·MIMO, Samba의 SSM+sliding-window attention, MemMamba의 상태 요약과 교차 층/토큰 attention, 음의 고유값·구조화 전이 연구는 모두 다른 층위에서 효율성과 기억을 다룬다. DFlash2는 이 목록에 “배포 칩을 기준으로 미래 후보 검증을 배치하는 방법”을 추가한다.</p>
+  </div></section>
+
+  <section id="applications" data-section="09 Key Applications"><aside class="section-kicker"><div class="section-no">09</div><div class="section-label">Key Applications</div></aside><div class="section-body">
+    <h2>빠른 토큰보다 중요한 것은 로컬 작업의 닫힌 고리다</h2>
+    <div class="grid">
+      <div class="card"><h3>온디바이스 텍스트 보조</h3><p>초안·교정·코드 완성에서 네트워크 없이 인터랙티브 decode를 제공한다. 단, 긴 문서 prefill과 검색 인덱스 비용을 포함해 측정해야 한다.</p></div>
+      <div class="card"><h3>멀티모달 비전 보조</h3><p>카메라 장면 질의와 문서 이해의 응답 구간을 줄일 수 있다. 이미지 encoder와 안전 필터의 비용은 보고된 decode 수치 밖이다.</p></div>
+      <div class="card"><h3>로컬 RAG와 프라이버시</h3><p>민감 문서를 기기 밖으로 보내지 않고 근거를 검색·생성할 수 있다. 근거 회수율과 인용 정확성은 별도 품질 지표다.</p></div>
+      <div class="card"><h3>스트리밍 운영지능</h3><p>센서 이벤트 요약, 경보 설명, 고수준 계획처럼 연속 입력 뒤 짧은 의사결정 문장을 빠르게 생성하는 데 유리할 수 있다.</p></div>
+    </div>
+    <p><span class="label proposal">연구 제안</span><mark class="hl hl-green" data-importance="proposal" title="검증 제안">ETRI/Physical AI에서는 센서 상태 추적·로봇 고수준 계획·엣지 운영지능을 우선 검증하되, 모터·제동 같은 저수준 제어 안전성은 별도의 실시간 제어기와 안전 인증 범위로 분리해야 한다.</mark> LLM decode의 분포 보존은 물리 시스템의 폐루프 안전을 보장하지 않는다.</p>
+  </div></section>
+
+  <section id="open-problems" data-section="10 Open Problems"><aside class="section-kicker"><div class="section-no">10</div><div class="section-label">Open Problems</div></aside><div class="section-body">
+    <h2>아직 측정되지 않은 것들이 더 중요하다</h2>
+    <ul class="clean">
+      <li><strong>에너지와 열:</strong> “warm sustained” 속도는 제시됐지만 성공 작업당 Joule, 온도곡선, 배터리 소모와 장시간 스로틀 분포는 공개되지 않았다.</li>
+      <li><strong>prefill 포함 전체 지연:</strong> 긴 prompt·이미지 encoder·RAG 검색을 포함하면 decode 배속의 사용자 체감 기여가 축소될 수 있다.</li>
+      <li><strong>동시 요청:</strong> batch 1에서 초안 트리가 쓰던 여분 연산은 batching·멀티테넌시와 경쟁한다.</li>
+      <li><strong>공정한 기준선:</strong> phone의 target-only 부분표본과 drafter 전체표본, 세트 동일 가중 평균은 불확실성을 남긴다. confidence interval과 paired prompt 비교가 필요하다.</li>
+      <li><strong>출력 동등성 감사:</strong> greedy near-tie, 저정밀 logit, 난수·rejection implementation을 포함한 bitwise/statistical 검증 프로토콜이 필요하다.</li>
+      <li><strong>한국어 전문업무:</strong> SpecForge·MMSpec이 한국어 기술 문서, 행정·의료·제조 용어, 장기 agent 세션을 대표하지 않는다.</li>
+      <li><strong>백본 기억 한계:</strong> 유한 상태의 과제별 기억 용량, 망각 탐지, 장기 session drift/reset은 speculative decoding과 무관하게 남는다.</li>
+      <li><strong>공개 구현 격차:</strong> 모델카드 작성 시점에 범용 공개 inference engine 지원은 없고 Apple 참조 엔진만 공개됐다. Snapdragon 재현 경로는 동일 수준으로 제공되지 않았다.</li>
+    </ul>
+    <div class="callout"><strong>중요한 부정 명제</strong> 4.5× decode throughput은 4.5× 빠른 앱, 4.5× 낮은 에너지, 4.5× 높은 성공률 중 어느 것도 자동으로 뜻하지 않는다. 각 층의 병목과 지표를 분리해야 한다.</div>
+  </div></section>
+
+  <section id="future" data-section="11 Future Directions"><aside class="section-kicker"><div class="section-no">11</div><div class="section-label">Future Directions</div></aside><div class="section-body">
+    <h2>고정 트리에서 적응형 추론 예산으로</h2>
+    <h3>제안 A · 런타임 트리 컨트롤러</h3>
+    <p><span class="label proposal">연구 제안</span>직전 블록의 acceptance, memory stall, NPU utilization, 온도, 남은 배터리를 상태로 보고 tree size·candidate top-K·drafter depth를 선택하는 작은 controller를 둔다. 목표는 평균 tok/s가 아니라 p95와 Joule 제약 아래 완료 작업 수를 최대화하는 것이다.</p>
+    <h3>제안 B · 세 층 기억 시스템</h3>
+    <p><span class="label proposal">연구 제안</span>압축 순환 상태(Mamba/SSM), 필요한 구간의 attention, 외부 증거 memory를 계층화하고, DFlash2류 초안 시스템은 최종 생성 가속기로만 둔다. “무엇을 기억할지”와 “어떻게 빨리 말할지”를 분리하면 상태 오염을 탐지하고 근거를 재조회하기 쉽다.</p>
+    <h3>제안 C · 성공 작업당 시스템 벤치마크</h3>
+    <p><span class="label proposal">연구 제안</span><mark class="hl hl-green" data-importance="proposal" title="벤치마크 제안">성공 작업당 Joule, p95 end-to-end latency, 근거 회수율, 오류복구율, 목표 분포 동등성, 열 안정성을 동시에 보고하는 벤치마크</mark>가 필요하다. prefill/decode, batch, context length, precision, kernel, power mode를 필수 메타데이터로 고정한다.</p>
+    <h3>ETRI 단계 검증안</h3>
+    <ol class="research">
+      <li><strong>실험실:</strong> 동일 학습데이터·동일 LFM/Mamba 백본·동일 양자화로 no-drafter, MTP, DFlash2를 CPU/GPU/NPU에서 반복 측정한다.</li>
+      <li><strong>장애 주입:</strong> state contamination, prompt injection, 통신 단절, 센서 누락, 온도 상승, 배터리 제한에서 reset·fallback·증거 재조회율을 평가한다.</li>
+      <li><strong>현장 shadow mode:</strong> 로봇·설비에 제어권 없이 장기 동작시키며 false alarm, drift, p95, Joule/task를 수집한다.</li>
+      <li><strong>제한된 폐루프:</strong> 고수준 계획만 허용하고 독립 안전 제어기·인간 승인·감사 로그를 유지한다. 저수준 제어는 별도 검증 뒤에만 확장한다.</li>
+    </ol>
+    <p class="lead">결론적으로 LFM3-DFlash2의 의미는 “LFM이 Mamba를 이겼다”도 “트리가 모든 attention을 대체한다”도 아니다. <mark class="hl hl-blue" data-importance="interpretation" title="최종 해석">같은 목표 모델도 칩의 메모리/연산 비율에 맞춰 미래 후보의 모양을 바꾸면, 출력 분포를 보존하면서 가중치 읽기당 더 많은 토큰을 확정할 수 있다는 시스템적 증거</mark>다. 다음 단계는 이 속도를 독립 재현하고, 전체 작업의 에너지·지연·안전으로 환산하는 일이다.</p>
+
+    <h3>References & Source Record</h3>
+    <ul class="source-list">
+      <li><a href="https://www.liquid.ai/blog/lfm3-dflash2">Liquid AI, “LFM3-DFlash2: Hardware-Aware Draft Trees for Edge Devices”</a><small>기업 공식 기술/제품 발표 · 최초 공개 2026-12-21 · 실행일 확인 · 동료심사 논문 아님</small></li>
+      <li><a href="https://huggingface.co/collections/LiquidAI/lfm3-drafters">LiquidAI LFM3 Drafters Collection</a> / <a href="https://huggingface.co/LiquidAI/LFM3-1.7B-DFlash2">LFM3-1.7B-DFlash2 Model Card</a><small>공식 모델카드 · 8개 모델 컬렉션 · 2026-12-22 최신 상태 확인</small></li>
+      <li><a href="https://github.com/Liquid4All/lfm3-metal">Liquid4All/lfm3-metal</a><small>공식 참조 코드 · Apple Metal 4 · batch 1 · 성능표는 개발자 보고</small></li>
+      <li><a href="https://arxiv.org/abs/2602.06036">DFlash: Block Diffusion for Flash Speculative Decoding</a><small>원논문 · 최초 공개 2026-02-05 · 개정 2026-05-28 · ICML 2026 camera-ready</small></li>
+      <li><a href="https://inco.ai/blog/dflash2/">Inco, “DFlash2”</a><small>기업 기술 글 · 최초 공개 2026-08-18 · 경로 선택기/동적 합성곱 출처 · 논문 아님</small></li>
+      <li><a href="https://arxiv.org/abs/2612.00514">LFM3 Technical Report</a><small>공식 기술보고서 · 최초 공개 2026-11-30 · v1 · 학회 발표연도 없음</small></li>
+      <li><a href="https://arxiv.org/abs/2603.18567">SpecForge: A Unified and Efficient Framework for Speculative Decoding</a><small>평가 프레임워크 원문 · 최초 공개 2026-03-19 · v1</small></li>
+      <li><a href="https://arxiv.org/abs/2603.14989">MMSpec: A Benchmark for Multimodal Speculative Decoding</a><small>벤치마크 원문 · 최초 공개 2026-03-16 · v1 · 600 samples/6 categories/10 methods</small></li>
+      <li><a href="https://arxiv.org/abs/2312.00752">Mamba: Linear-Time Sequence Modeling with Selective State Spaces</a><small>배경 원논문 · 2023년 최초 공개(분석 범위 이전) · selective SSM의 개념적 기준</small></li>
+    </ul>
+    <p class="scope-note">조사 범위: 2025-01-01부터 2026-12-22(Asia/Seoul)까지 공개 또는 정식 발표된 자료. 2023 Mamba 원논문은 배경으로만 표시했다. 실행일 이후 자료는 포함하지 않았다. arXiv 날짜는 해당 페이지의 submission history, 학회연도는 공식 proceedings 또는 저자 명시를 기준으로 분리했다.</p>
+  </div></section>
+</main>
+<footer><div class="inner"><p class="mono">Research synthesis · 2026-12-22 · Asia/Seoul</p><p>이 글은 공개 원문·공식 기술보고서·공식 모델카드·코드를 교차해 작성했다. 기업 보고 수치와 저자의 주장을 독립 검증 결과로 표현하지 않았으며, 제안은 명시적으로 분리했다.</p></div></footer>
+<script>
+  const progress=document.getElementById('progress');
+  const links=[...document.querySelectorAll('.section-nav a')];
+  const sections=[...document.querySelectorAll('main section')];
+  const update=()=>{const d=document.documentElement;const max=d.scrollHeight-d.clientHeight;progress.style.width=(max?d.scrollTop/max*100:0)+'%';let current=sections[0];for(const s of sections){if(s.getBoundingClientRect().top<150)current=s}links.forEach(a=>a.classList.toggle('active',a.hash==='#'+current.id))};
+  addEventListener('scroll',update,{passive:true});addEventListener('resize',update);update();
+</script>
+</body>
+</html>
