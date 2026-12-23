@@ -1,0 +1,520 @@
+---
+layout: null
+title: "What Can Stay Fixed? DiffuMamba and the Boundaries of Efficient Inference"
+date: 2026-12-24
+categories: [artificial intelligence]
+tags: [foundation models, machine learning]
+---
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="DiffuMamba-H-8B의 블록 경계와 정확 캐시, LFM3 특화 학습의 데이터 경계를 함께 살핀다.">
+<title>What Can Stay Fixed? DiffuMamba and the Boundaries of Efficient Inference</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&amp;family=Spectral:ital,wght@0,400;0,700;1,400&amp;family=IBM+Plex+Sans+KR:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;600&amp;display=swap">
+<style>
+/* Embed before opening-summary-diagram.css and importance-highlighting.css. */
+.research-essay {
+  --paper: #edf0f4; --paper2: #f7f9fb; --paper-2: #f7f9fb;
+  --ink: #10151f; --ink2: #2a3243; --muted: #5d6879; --hair: #c6cfda;
+  --b1: #a63446; --b2: #c2681c; --b3: #8e7a12; --b4: #2f7a55;
+  --b5: #1e6e8c; --b6: #35509b; --b7: #6b3f9e; --hue: var(--b6);
+  --disp: 'Gowun Batang', 'Spectral', 'Noto Serif KR', Batang, Georgia, serif;
+  --lat: 'Spectral', Georgia, serif;
+  --body: 'IBM Plex Sans KR', 'IBM Plex Sans', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --measure: 73ch;
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 17px/1.86 var(--body); letter-spacing: -.012em;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+.research-essay *, .research-essay *::before, .research-essay *::after { box-sizing: border-box; }
+.research-essay :is(h1,h2,h3,.lede) { font-family: var(--disp); }
+.research-essay h1 { font-size: clamp(34px,5.2vw,59px); line-height: 1.2; letter-spacing: -.035em; }
+.research-essay h2 { font-size: clamp(29px,4.2vw,44px); line-height: 1.3; }
+.research-essay h3 { font-size: clamp(23px,2.6vw,27px); line-height: 1.42; }
+.research-essay .deck { font: italic 400 clamp(18px,2vw,24px)/1.5 var(--lat); color: var(--muted); }
+.research-essay .lede { font-size: clamp(20px,2.5vw,24px); line-height: 1.75; }
+.research-essay :is(.eyebrow,.part-no,.technical-label,.meta) { font: 400 12px/1.6 var(--mono); letter-spacing: .1em; color: var(--muted); }
+.research-essay :is(code,pre) { font-family: var(--mono); }
+.research-essay .essay-shell { max-width: 1180px; margin-inline: auto; padding-inline: 24px; }
+.research-essay .measure { max-width: var(--measure); margin-inline: auto; }
+.research-essay .table-viewport { max-width: 100%; overflow-x: auto; }
+.research-essay a:focus-visible { outline: 3px solid var(--b6); outline-offset: 3px; }
+.research-essay .editorial-svg { display: block; width: 100%; height: auto; font-family: var(--body); }
+.research-essay .editorial-svg .node { fill: var(--paper2); stroke: var(--hair); stroke-width: 1.5; }
+.research-essay .editorial-svg .edge { fill: none; stroke: var(--b6); stroke-width: 2; }
+.research-essay .editorial-svg .node-label { fill: var(--ink); font: 500 18px var(--body); }
+.research-essay .editorial-svg .tech-label { fill: var(--ink2); font: 400 16px var(--mono); }
+.research-essay .editorial-svg .diagram-note { fill: var(--muted); font: 400 16px var(--body); }
+@media(max-width:560px) {
+  .research-essay { font-size: 16px; }
+  .research-essay .essay-shell { padding-inline: 18px; }
+}
+@media(prefers-reduced-motion:reduce) { .research-essay { scroll-behavior: auto; } }
+/* Reference-inspired editorial defaults; scope avoids leaking into site chrome. */
+.research-essay {
+ --paper:#edf0f4; --paper2:#f7f9fb; --paper-2:var(--paper2); --ink:#10151f;
+ --ink2:#2a3243; --muted:#5d6879; --hair:#c6cfda;
+ --b1:#a63446; --b2:#c2681c; --b3:#8e7a12; --b4:#2f7a55;
+ --b5:#1e6e8c; --b6:#35509b; --b7:#6b3f9e; --hue:var(--b6);
+ --disp:"Gowun Batang","Spectral","Batang",serif;
+ --lat:"Spectral",Georgia,serif;
+ --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+ --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+ margin:0; background:var(--paper); color:var(--ink);
+ font:400 17px/1.86 var(--body); letter-spacing:-.012em;
+ word-break:keep-all; overflow-wrap:anywhere;
+}
+.research-essay *, .research-essay *::before, .research-essay *::after {box-sizing:border-box}
+.research-essay .essay-shell {max-width:1180px; margin-inline:auto; padding-inline:28px}
+.research-essay .essay-measure {max-width:73ch; margin-inline:auto}
+.research-essay .essay-hero {padding-block:80px 48px}
+.research-essay h1,.research-essay h2,.research-essay h3 {font-family:var(--disp); font-weight:700; letter-spacing:-.03em}
+.research-essay h1 {font-size:clamp(34px,5.2vw,59px); line-height:1.17; margin:0 0 20px}
+.research-essay h2 {font-size:clamp(29px,4.2vw,44px); line-height:1.26}
+.research-essay h3 {font-size:clamp(24px,2.6vw,27px); line-height:1.4}
+.research-essay p {margin:0 0 18px}
+.research-essay .essay-subtitle {font:italic 400 clamp(17px,2vw,23px)/1.5 var(--lat); color:var(--muted)}
+.research-essay .essay-lede {font:400 clamp(20px,2.5vw,23px)/1.72 var(--disp)}
+.research-essay .essay-eyebrow,.research-essay .essay-part-number {font:600 12px/1.6 var(--mono); letter-spacing:.12em; color:var(--hue)}
+.research-essay .essay-part {padding-block:64px 32px; border-top:1px solid var(--hair)}
+.research-essay .essay-part-band {display:flex; gap:4px; margin-bottom:18px}
+.research-essay .essay-part-band i {flex:1; height:3px; background:var(--hair)}
+.research-essay .essay-part-band .on {background:var(--hue)}
+.research-essay a {color:var(--b6); text-underline-offset:3px}
+.research-essay :focus-visible {outline:2px solid var(--b6); outline-offset:4px}
+.research-essay code,.research-essay pre {font-family:var(--mono)}
+.research-essay pre {max-width:100%; overflow:auto}
+.research-essay .essay-diagram {margin:30px 0}
+.research-essay .diagram-viewport {max-width:100%; overflow-x:auto; padding:18px; border:1px solid var(--hair); background:var(--paper2)}
+.research-essay .essay-diagram svg {display:block; width:100%; height:auto; min-width:var(--diagram-min-width,0px)}
+.research-essay .diagram-node {fill:var(--paper2); stroke:var(--hair); stroke-width:1.5}
+.research-essay .diagram-edge {fill:none; stroke:var(--hue); stroke-width:1.7}
+.research-essay .diagram-label {font-family:var(--body); font-size:16px; fill:var(--ink)}
+.research-essay .diagram-taxonomy {font-family:var(--mono); font-size:14px; fill:var(--muted)}
+.research-essay .diagram-symbol {font-family:var(--lat); font-size:24px; fill:var(--ink)}
+.research-essay figcaption {font-size:14px; line-height:1.75; color:var(--muted); margin-top:12px}
+@media(max-width:560px) {
+ .research-essay {font-size:16px}
+ .research-essay .essay-shell {padding-inline:20px}
+ .research-essay .essay-hero {padding-block:52px 36px}
+ .research-essay .diagram-viewport {padding:10px}
+}
+@media print {
+ .research-essay {background:white; color:#10151f}
+ .research-essay .diagram-viewport {overflow:visible}
+ .research-essay .essay-diagram svg {min-width:0}
+}
+.opening-summary-diagram {
+  max-width: 1100px;
+  margin: 2rem auto 1.5rem;
+  color: var(--ink, #14202e);
+}
+.opening-summary-diagram .diagram-viewport {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--hair, #c6cfda);
+  background: var(--paper-2, var(--paper2, #f7f9fb));
+}
+.opening-summary-diagram .diagram-viewport:focus-visible {
+  outline: 3px solid var(--b6, #35509b);
+  outline-offset: 4px;
+}
+.opening-summary-diagram svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* Raise this variable only when needed to keep this figure's labels legible. */
+  min-width: var(--diagram-min-width, 0px);
+  font-family: inherit;
+}
+.opening-summary-diagram figcaption {
+  margin: .8rem 0 0;
+  font-size: .85rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.opening-summary-diagram .diagram-summary {
+  margin: .45rem 0 0;
+  font-size: .85rem;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.opening-summary-diagram[data-diagram-theme="dark"] {
+  color: #e8eef4;
+}
+.opening-summary-diagram[data-diagram-theme="dark"] .diagram-viewport {
+  background: #f7f9fb;
+  border-color: #66778b;
+}
+@media print {
+  .opening-summary-diagram {
+    break-inside: avoid;
+    color: #14202e;
+  }
+  .opening-summary-diagram .diagram-viewport {
+    overflow: visible;
+  }
+  .opening-summary-diagram svg {
+    min-width: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+/* Importance, highest to lowest: pink, yellow, blue, green. */
+mark.hl {
+  --hl-color: rgba(255, 221, 74, .42);
+  display: inline;
+  color: inherit;
+  background-color: transparent;
+  background-image: linear-gradient(180deg,
+    transparent 0 56%, var(--hl-color) 56% 89%, transparent 89% 100%);
+  padding: 0 .06em;
+  font: inherit;
+  line-height: inherit;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+mark.hl.hl-pink { --hl-color: rgba(255, 126, 166, .38); }
+mark.hl.hl-yellow { --hl-color: rgba(255, 221, 74, .42); }
+mark.hl.hl-blue { --hl-color: rgba(91, 169, 255, .32); }
+mark.hl.hl-green { --hl-color: rgba(81, 196, 143, .30); }
+[data-highlight-theme="dark"] mark.hl.hl-pink { --hl-color: rgba(255, 126, 166, .25); }
+[data-highlight-theme="dark"] mark.hl.hl-yellow { --hl-color: rgba(255, 221, 74, .24); }
+[data-highlight-theme="dark"] mark.hl.hl-blue { --hl-color: rgba(91, 169, 255, .25); }
+[data-highlight-theme="dark"] mark.hl.hl-green { --hl-color: rgba(81, 196, 143, .23); }
+.hl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .55rem 1rem;
+  margin: 1.5rem 0;
+  font-size: .82rem;
+  line-height: 1.8;
+}
+.hl-legend-label { font-weight: 600; }
+.hl-legend small { flex-basis: 100%; font-size: inherit; }
+@media print {
+  mark.hl {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+@media (forced-colors: active) {
+  mark.hl {
+    background-image: none;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+  }
+}
+/* Embed after the existing editorial styles; inherit their fonts and palette. */
+.research-essay [hidden] { display: none !important; }
+.research-essay [data-reading-progress] { position: fixed; top: 0; left: 0; width: 100%; height: 4px; z-index: 100; accent-color: #25636b; }
+.research-essay [data-section-nav] { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.research-essay [data-section-nav] [aria-current] { font-weight: 700; text-decoration-thickness: .2em; text-underline-offset: .25em; }
+.research-essay section[id] { scroll-margin-top: 1.5rem; }
+.research-essay .interactive-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 1rem 0; }
+.research-essay .interactive-controls label { display: grid; gap: .3rem; max-width: 100%; }
+.research-essay :is(button, input, select) { font: inherit; color: inherit; max-width: 100%; }
+.research-essay :is(button, input, select, summary) { min-height: 44px; }
+.research-essay :is(button, input, select) { border: 1px solid #818b8d; border-radius: .4rem; padding: .45rem .7rem; background: #fff; color: #1d292d; }
+.research-essay :is(button, summary) { cursor: pointer; }
+.research-essay :is(button, a, input, select, summary):focus-visible { outline: 3px solid #156c85; outline-offset: 3px; }
+.research-essay .table-scroll { max-width: 100%; overflow-x: auto; }
+.research-essay details { border-block-start: 1px solid #aab4b6; padding: .7rem 0; }
+.research-essay summary { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .research-essay, .research-essay * { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+@media print {
+  .research-essay [data-reading-progress], .research-essay [data-interactive-controls], .research-essay [data-diagram-target] { display: none !important; }
+  .research-essay [data-research-table] tbody tr[hidden] { display: table-row !important; }
+  .research-essay details::details-content { content-visibility: visible; display: block; }
+  .research-essay details > * { display: block; }
+  .research-essay .table-scroll { overflow: visible; }
+}
+*{box-sizing:border-box} .research-essay{margin:0;background:#edf0f4;color:#10151f;word-break:keep-all;overflow-wrap:anywhere}
+.research-essay .essay-shell{width:min(100% - 2rem,1000px);margin-inline:auto;padding-bottom:4rem}
+.research-essay .essay-hero{margin:0;padding:clamp(2.5rem,7vw,6rem) 0 1.8rem;border-bottom:0}
+.research-essay .essay-hero h1{max-width:21ch;font:700 clamp(2.15rem,5.5vw,3.7rem)/1.13 Spectral,Georgia,serif;letter-spacing:-.035em;margin:.4rem 0 .8rem}
+.research-essay .essay-hero strong{color:#1e6e8c}
+.research-essay .essay-subtitle{max-width:64ch;font:400 clamp(1.1rem,2vw,1.35rem)/1.65 "Gowun Batang",Georgia,serif}
+.research-essay .essay-part{padding:1.9rem 0;border-top:1px solid #c6cfda;scroll-margin-top:5rem}
+.research-essay .essay-part h2{font-size:clamp(1.7rem,4vw,2.45rem);margin:.2rem 0 .75rem}
+.research-essay h3{font-size:1.32rem;margin:1.5rem 0 .5rem}
+.research-essay a{color:#155773;text-underline-offset:.18em}
+.research-essay a:focus-visible,.research-essay summary:focus-visible{outline:3px solid #35509b;outline-offset:3px}
+.research-essay .opening-summary-diagram{margin-top:0}
+.research-essay .opening-summary-diagram svg{min-width:600px}
+.research-essay .equation{padding:.65rem 1rem;background:#f7f9fb;border-left:3px solid #1e6e8c;overflow:auto;font-family:"IBM Plex Mono",monospace;white-space:nowrap}
+.research-essay .callout{background:#f7f9fb;border-left:3px solid #1e6e8c;padding:.85rem 1.1rem}
+.research-essay .badge{font-size:.85em;font-weight:600;color:#1e5268;white-space:nowrap;margin-right:.4em}
+.research-essay .table-scroll{overflow:auto}
+.research-essay table{width:100%;min-width:590px;border-collapse:collapse;background:#f7f9fb}
+.research-essay caption{text-align:left;font-weight:600;padding:.65rem}
+.research-essay th,.research-essay td{padding:.65rem;border-bottom:1px solid #c6cfda;text-align:left;vertical-align:top}
+.research-essay thead{background:#dfe7ef}
+.research-essay summary{cursor:pointer;font-weight:600;padding:.55rem 0}
+.research-essay .sources li{margin-bottom:.45rem}
+.research-essay .scope{font-size:.92rem;color:#4c5969}
+.research-essay .svg-node{fill:#f7f9fb;stroke:#8199ac;stroke-width:1.5}
+.research-essay .svg-accent{fill:#e1edf4;stroke:#1e6e8c;stroke-width:1.5}
+.research-essay .svg-edge{fill:none;stroke:#1e6e8c;stroke-width:2}
+.research-essay .svg-text{fill:#10151f;font:600 19px "IBM Plex Sans KR",sans-serif;text-anchor:middle}
+.research-essay .svg-meta{fill:#18546b;font:500 16px "IBM Plex Mono",monospace;text-anchor:middle}
+@media(max-width:640px){.research-essay .essay-shell{width:calc(100% - 1.25rem)}.research-essay .essay-part{padding:1.4rem 0}}
+@media print{.research-essay .opening-summary-diagram svg{min-width:0}.research-essay table{min-width:0}.research-essay .essay-hero{padding-top:0}}
+</style>
+</head>
+<body class="research-essay">
+<progress data-reading-progress hidden max="100" value="0" aria-label="읽기 진행률"></progress>
+<main class="essay-shell">
+<header class="essay-hero">
+<p class="essay-eyebrow">SEQUENCE MODELS · BLOCK DIFFUSION · RESEARCH UPDATE</p>
+<h1>What Can Stay <strong>Fixed?</strong> DiffuMamba and the Boundaries of Efficient Inference</h1>
+<p class="essay-subtitle">확정된 블록은 다시 계산하지 않아도 된다. 그렇다고 과거 정보를 모두 기억하거나, 빠르게 생성한 답이 더 정확하거나, 한 시험의 성과가 새 과제로 옮겨가는 것은 아니다.</p>
+<p class="essay-eyebrow"><time datetime="2026-12-24">2026-12-24 KST</time> · 후속 연구 노트</p>
+</header>
+<figure class="opening-summary-diagram" aria-labelledby="df-overview-cap">
+<div class="diagram-viewport" role="region" aria-label="블록 확산과 캐시 경계 그림" tabindex="0">
+<svg viewBox="0 0 720 345" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="df-overview-title df-overview-desc">
+<title id="df-overview-title">DiffuMamba-H-8B의 캐시 경계</title>
+<desc id="df-overview-desc">이전 확정 블록은 Mamba-2의 고정 상태와 GQA의 길이 의존 KV로 보존된다. 두 경로는 현재 블록 복원에 사용된다. 블록이 확정되면 깨끗한 입력으로 계산해 캐시를 갱신한다.</desc>
+<defs><marker id="df-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#1e6e8c"/></marker></defs>
+<rect class="svg-accent" x="210" y="18" width="300" height="57" rx="8"/>
+<text class="svg-text" x="360" y="53">이전 확정 블록</text>
+<path class="svg-edge" d="M360 75V91H180V111" marker-end="url(#df-arrow)"/>
+<path class="svg-edge" d="M360 91H540V111" marker-end="url(#df-arrow)"/>
+<rect class="svg-node" x="36" y="113" width="288" height="74" rx="8"/>
+<rect class="svg-node" x="396" y="113" width="288" height="74" rx="8"/>
+<text class="svg-meta" x="180" y="141">26 · BIMAMBA-2</text><text class="svg-text" x="180" y="168">고정 크기 순환·합성곱 상태</text>
+<text class="svg-meta" x="540" y="141">6 · GQA</text><text class="svg-text" x="540" y="168">길이에 따라 늘어나는 KV</text>
+<path class="svg-edge" d="M180 187V208H325V229" marker-end="url(#df-arrow)"/>
+<path class="svg-edge" d="M540 187V208H395V229" marker-end="url(#df-arrow)"/>
+<rect class="svg-accent" x="195" y="231" width="330" height="60" rx="8"/>
+<text class="svg-text" x="360" y="256">현재 32토큰 블록 복원</text><text class="svg-meta" x="360" y="278">REVERSE SCAN: CURRENT BLOCK ONLY</text>
+<path class="svg-edge" d="M360 291V311" marker-end="url(#df-arrow)"/>
+<text class="svg-text" x="360" y="333">확정하면 캐시 갱신</text>
+</svg>
+</div>
+<figcaption id="df-overview-cap">개념 재구성 · 확정된 과거와 수정 중인 현재를 분리하면 새 블록 때문에 과거 표현을 다시 계산할 필요가 없다. <a href="https://arxiv.org/pdf/2612.36106#page=4">원논문 그림 2 · PDF 4쪽</a></figcaption>
+<p class="diagram-summary">왼쪽 경로는 고정 크기 상태, 오른쪽 경로는 길이에 따라 커지는 KV다. 두 경로 모두 현재 블록 복원에 쓰인다. 좁은 화면에서는 그림 안을 좌우로 이동할 수 있다.</p>
+</figure>
+<p class="essay-lede">같은 ‘효율’이라도 계산을 재사용하는 것, 출력 분포를 유지하는 것, 시험 밖에서 성능을 유지하는 것은 서로 다른 검증 과제다.</p>
+<aside class="hl-legend" aria-label="내용 중요도 색상 안내">
+<span class="hl-legend-label">내용 중요도</span>
+<mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">분홍 · 최우선</mark>
+<mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">노랑 · 핵심</mark>
+<mark class="hl hl-blue" data-importance="보충" title="중요도 3 · 보충">파랑 · 보충</mark>
+<mark class="hl hl-green" data-importance="참고" title="중요도 4 · 참고">초록 · 참고</mark>
+<small>색은 편집상 중요도다. 사실·저자 보고·해석·제안은 본문에 따로 표시했다.</small>
+</aside>
+<nav data-section-nav aria-label="본문 목차"><a href="#definition">01 정의</a> <a href="#problem">02 문제</a> <a href="#concepts">03 개념</a> <a href="#intro">04 새 근거</a> <a href="#background">05 배경</a> <a href="#challenges">06 난제</a> <a href="#questions">07 연구질문</a> <a href="#methods">08 방법</a> <a href="#applications">09 응용</a> <a href="#open">10 미해결</a> <a href="#future">11 미래</a></nav>
+
+<section class="essay-part" id="definition"><p class="essay-part-number">01 · Definition</p><h2>백본, 생성 방식, 실행기는 별개의 선택이다</h2>
+<p><span class="badge">사실</span> LFM은 Liquid AI의 모델군이다. <a href="#src-lfm2">LFM2</a>는 입력 의존 게이트 단거리 합성곱과 일부 GQA를 결합한다. <a href="#src-lfm3">LFM3</a>는 여기에 이름만 바꾼 모델이 아니라 단거리 합성곱·슬라이딩 윈도·전역 attention을 조합한 별도 세대다. Mamba는 선택적 상태공간 모델(SSM) 계열 아키텍처다. LFM·LTC·LNN·Mamba는 동의어가 아니며, 어느 LFM 세대의 구조도 다른 세대에 소급할 수 없다.</p>
+<p><span class="badge">사실</span> DiffuMamba-H-8B는 Mamba-2와 attention을 섞은 <em>생성 모델 자체</em>다. 반면 <a href="#src-dflash">LFM3-DFlash2</a>는 기존 LFM3가 검증할 후보를 내는 <em>보조 초안 모델</em>과 실행 방식이다. 둘 다 병렬 후보 계산을 사용하지만 무엇이 최종 토큰을 결정하는지가 다르다.</p>
+</section>
+
+<section class="essay-part" id="problem"><p class="essay-part-number">02 · Problem Definition</p><h2>다시 계산할 부분을 줄이면서 품질을 유지할 수 있는가</h2>
+<p>긴 이력에서 작업 품질을 높이려면 필요한 과거 근거에 접근할 수 있어야 한다. 그러나 모든 위치를 매번 재계산하면 지연이 늘고, 모든 토큰의 KV를 보관하면 메모리가 늘어난다. 블록 경계, attention 배치, 상태 정밀도, 병렬 확정 규칙을 설계변수로 두고, 작업 품질과 근거 회수율을 최대화하되 p95 지연·피크 메모리·성공 작업당 에너지 예산을 만족시키는 문제로 본다.</p>
+<p><span class="badge">해석</span> 전체 요청 시간에는 prefill, 도구 실행, 생성뿐 아니라 오류 복구도 포함된다. <mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">캐시 재사용의 정확성, 출력 분포 보존, 작업 정확도는 각각 검증해야 한다.</mark> 하나를 보였다고 나머지가 따라오지 않는다.</p>
+</section>
+
+<section class="essay-part" id="concepts"><p class="essay-part-number">03 · Core Concepts</p><h2>블록 안에서는 양방향, 블록 사이에서는 인과적</h2>
+<p><span class="badge">사실</span> 전체 시퀀스를 양방향으로 복원하는 마스크 확산에서는 현재 수정이 과거 활성값을 바꿀 수 있다. 블록 확산은 앞 블록부터 확정하고, 현재 블록에는 확정된 접두부와 자기 블록만 보이게 한다. 따라서 이후 블록이 앞 블록의 계산을 바꾸지 않는다.</p>
+<div class="equation" role="math" aria-label="선택적 상태공간의 개념식">h<sub>t</sub> = Ā<sub>t</sub> h<sub>t−1</sub> + B̄<sub>t</sub> x<sub>t</sub>, &nbsp; y<sub>t</sub> = C<sub>t</sub> h<sub>t</sub></div>
+<p>이 개념식에서 선택성은 입력에 따라 이전 상태의 유지·감쇠, 새 입력의 기록, 상태 읽기를 조절한다는 뜻이다. 추론 중 가중치를 학습하는 것이 아니다. 문맥 길이와 무관한 순환 상태에도 유한 정밀도와 차원이라는 제약이 있어, 임의의 이력을 손실 없이 보존하지는 못한다.</p>
+<p>폭과 배치를 고정하면 표준 full attention의 prefill 연산은 길이 <em>n</em>에 대해 O(n²), KV와 한 토큰 decode의 attention 연산은 O(n)이다. 순수 고정 상태 SSM은 길이당 총 연산이 O(n)이고 저장할 순환 상태는 길이에 대해 O(1)이다. 하지만 <mark class="hl hl-yellow" data-importance="핵심" title="중요도 2 · 핵심">DiffuMamba의 GQA 6층에는 길이 의존 KV가 남는다.</mark> GQA도 KV 헤드 수라는 계수를 줄일 뿐이다. LFM2 같은 혼합 모델이나 DiffuMamba 전체를 O(1) 메모리로 보아서는 안 된다.</p>
+<details id="df-exact"><summary>정확 캐시와 비트 단위 재현은 무엇이 다른가?</summary><p>정확 캐시는 동일 모델·동일 입력에 대해 확정 블록을 재계산하는 것과 같은 수학적 의존관계를 뜻한다. 정밀도와 커널이 달라졌을 때 연산 순서까지 같아지지는 않는다. 또한 이 성질은 확정된 접두부에 관한 것이지, 현재 블록의 임계값이나 샘플러를 바꿔도 답변 분포가 유지된다는 보장이 아니다.</p></details>
+</section>
+
+<section class="essay-part" id="intro"><p class="essay-part-number">04 · Introduction</p><h2>이번에 새로 추가된 두 가지 증거</h2>
+<p><span class="badge">사실</span> Singh 등의 <a href="#src-diffu">DiffuMamba-H-8B</a>는 arXiv 제출 기록 12월 22일, v1만 확인된 새 사전논문이다. 8B급 모델을 처음부터 학습해 블록 인과성과 혼합 백본을 함께 적용했다. 이는 종전 <a href="#src-dflash">LFM3-DFlash2 글</a>의 기기별 검증 트리와 다른 접근이다. 초안만 빠르게 만든 것이 아니라, 복원 모델이 과거를 다시 읽어야 할 범위를 줄였다.</p>
+<p><span class="badge">사실</span> Karadavut 등의 <a href="#src-tunnel">Tunnel-Taught</a>는 12월 21일 제출, 22일 개정된 LFM3-1.7B 외부 응용 사전논문이다. 공개 v2의 핵심은 새 모델이 아니라 데이터 감사의 정정이다. v1이 전체 중복으로 표현한 7건은 낮은 Reynolds 수로 바꾼 동일 시험 과제만의 수다. v2는 동일 화물 형상을 공유한 과제가 64개 중 30개였다고 정정했다. 측정 수치는 바뀌지 않았다. 두 사전논문 모두 정식 학회 발표나 별도 독립 재현은 확인하지 않았다.</p>
+</section>
+
+<section class="essay-part" id="background"><p class="essay-part-number">05 · Motivation and Background</p><h2>오래 기억하는 것과 자주 다시 읽지 않는 것은 다르다</h2>
+<p><mark class="hl hl-green" data-importance="참고" title="중요도 4 · 참고">Mamba-2의 상태공간 쌍대성</mark>은 일부 구조화된 attention과 순환 연산을 같은 틀에서 설명하는 배경이다. <a href="#src-m3">Mamba-3</a>는 별도로 이산화·복소수 상태·MIMO를 다루며, 이번 확산 논문의 백본은 Mamba-3가 아니다. <a href="#src-hybrid">2025년 혼합모델 연구</a>에서는 같은 연산군이라도 attention의 직렬·병렬 결합과 의역 데이터가 회수 성능에 영향을 주었다. 따라서 어떤 연산자를 고르느냐뿐 아니라 어디에 배치하고 무엇으로 학습시키느냐가 중요하다.</p>
+<p><span class="badge">해석</span> LFM2는 하드웨어 루프 안에서 블록 구성을 탐색하고 증류·커리큘럼으로 학습을 바꾼다. DFlash2는 목표를 그대로 두고 검증 패스당 확정 토큰을 늘린다. DiffuMamba는 복원 모델에 블록 경계를 학습시켜 계산 의존성을 줄인다. 어느 경로로 비용을 줄이는지 먼저 정하면, 필요한 데이터와 반증 실험도 달라진다.</p>
+</section>
+
+<section class="essay-part" id="challenges"><p class="essay-part-number">06 · Challenges</p><h2>수치, 학습량, 평가 분할이 모두 결론을 바꾼다</h2>
+<p><span class="badge">저자 보고</span> DiffuMamba는 약 1.032조 원본 토큰을 사용했다. LLaDA-8B-Base보다 원본 토큰은 적지만, 저자 계산으로 학습 FLOPs는 약 1.16배다. 보완 마스크 두 사본과 깨끗한 접두부를 함께 처리하는 목적함수에는 비용이 든다. <mark class="hl hl-pink" data-importance="최우선" title="중요도 1 · 최우선">토큰 효율을 학습 계산량 절감으로 읽으면 안 된다.</mark></p>
+<p><span class="badge">해석</span> 8K로 학습한 모델이 128K를 끝까지 생성했다는 사실은 장거리 질의의 정답을 회수했다는 뜻이 아니다. 정보를 구별해 회수하는 문제와 시간에 따라 변하는 상태를 추적하는 문제도 따로 시험해야 한다. 저정밀 상태의 갱신 누적 오차, 서로 다른 CPU/GPU/NPU 커널의 대역폭 차이, 배치 이득을 분리해야 한다. 풍동 사례에서는 같은 과제 생성기에서 만든 무작위 분할도 형상 수준의 누수를 막지 못했다.</p>
+</section>
+
+<section class="essay-part" id="questions"><p class="essay-part-number">07 · Research Questions</p><h2>같은 메모리 안에서 무엇을 남길 것인가</h2>
+<ol><li>동일 KV 백만 바이트 예산에서 attention의 최소 비중과 배치 위치를 바꾸면 원문 근거 회수와 상태 추적 성능은 각각 어떻게 변하는가?</li><li>활성 블록 크기와 상태 전이 표현력을 바꿀 때 병렬 학습·토큰 확정·오답 위험의 균형점은 어디인가?</li><li>학습 길이를 넘어서거나 순환 상태를 저정밀로 저장할 때 어떤 과제에서 먼저 실패하는가? 재계산과 체크포인트 복원이 같은 작업 판정을 내리는가?</li><li>합성 상태 추적 성능은 한국어 업무의 증거 회수와 도구 호출 성공률을 예측하는가? 단말에서 성공 작업 한 건에 실제로 몇 J가 드는가?</li><li>시뮬레이터·형상·센서 조건을 모두 분리해도 소형 LFM의 사후학습 이득이 남는가?</li></ol>
+</section>
+
+<section class="essay-part" id="methods"><p class="essay-part-number">08 · Approaches (Methods)</p><h2>블록의 유효 범위와 시험의 유효 범위를 분리한다</h2>
+<h3>DiffuMamba: 현재 블록에만 역방향 스캔</h3>
+<p><span class="badge">사실</span> 32층에서 양방향 Mamba-2 26층과 32개 query·8개 KV 헤드 GQA 6층이 교차한다. 깨끗한 스트림의 Mamba-2는 순방향만 사용한다. 복원 중에는 순방향 스캔을 확정 접두부의 상태에서 이어가고, 역방향은 현재 블록 끝의 0 상태에서 시작해 그 블록 안에만 둔다. 끝난 블록은 깨끗한 입력으로 계산해 쓰며, GQA는 완료 토큰의 KV를, Mamba-2는 마지막 순환·합성곱 상태를 저장한다. 이 제한 덕분에 미래 마스크의 수정이 과거 캐시를 무효화하지 않는다.</p>
+<p>8,192토큰 학습 시퀀스는 32토큰씩 나뉜다. 깨끗한 접두부 스트림과 서로 보완적인 마스크 사본 두 개를 한 번의 forward에 넣어 전체 위치에 학습 신호를 준다. 복원 스트림은 자기 블록과 앞선 깨끗한 블록만 본다. <a href="https://arxiv.org/pdf/2612.36106#page=5">원논문 그림 3 · PDF 5쪽</a>에서 마스크 구성과 가시성 행렬을 함께 확인할 수 있다.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="GSM8K 비교표 가로 스크롤">
+<table><caption>GSM8K: 정확도와 생성 속도는 별개 지표다</caption><thead><tr><th scope="col">모델·설정</th><th scope="col">정확도</th><th scope="col">생성 tok/s</th></tr></thead><tbody>
+<tr><th scope="row">DiffuMamba-H-8B · 한 번에 1토큰</th><td>75.8%</td><td>69.3</td></tr>
+<tr><th scope="row">DiffuMamba-H-8B · τ=0.9</th><td>75.4%</td><td>129.6</td></tr>
+<tr><th scope="row">DiffuMamba-H-8B · τ=0.7</th><td>74.7%</td><td>171.8</td></tr>
+<tr><th scope="row">LLaDA-8B · τ=0.9</th><td>70.1%</td><td>27.1</td></tr>
+<tr><th scope="row">LLaDA-8B + Fast-dLLM · τ=0.9</th><td>68.5%</td><td>51.6</td></tr>
+<tr><th scope="row">Qwen2.5-7B · 자기회귀 참고선</th><td>83.9%</td><td>111.6</td></tr>
+</tbody></table></div>
+<p class="scope"><span class="badge">저자 보고</span> <a href="https://arxiv.org/pdf/2612.36106#page=9">DiffuMamba 표 3</a>. H100 한 장, bf16, 배치 1, GSM8K 1,319개. 동일 τ=0.9에서 4.8배·2.5배는 각각 129.6/27.1과 129.6/51.6의 <em>처리량</em> 비교다. 같은 임계값이 같은 확률 보정을 뜻하지 않는다. Qwen 기준선이 더 정확하므로 전 조건 우위를 주장할 수 없다.</p>
+<p><span class="badge">저자 보고</span> 별도의 128토큰 프롬프트 실험에서, 한 단계에 한 토큰씩 1K→128K를 생성할 때 처리량은 77.9→72.1 tok/s였다. 128K의 총 메모리는 약 20 GiB로, Qwen2.5-7B 약 24 GiB와 Llama-3-8B 약 34 GiB보다 작았다. 이 실험은 prefill을 제외하고 EOS를 꺼서 길이를 맞췄다. <mark class="hl hl-blue" data-importance="보충" title="중요도 3 · 보충">긴 출력을 생성할 수 있음은 긴 이력을 이해한다는 증거가 아니다.</mark> 배치 2–8의 짧은 출력에서는 자기회귀 기준선이 더 빨랐다.</p>
+<h3>Tunnel-Taught: 형상 중복을 없애면 무엇이 남는가</h3>
+<p><span class="badge">저자 보고</span> LFM3-1.7B에 LoRA 지도학습(SFT), 이어 시뮬레이터 항력 보상으로 GRPO를 적용했다. <a href="https://arxiv.org/html/2612.35076v2">개정판 표 4</a>에서 중복이 있는 School 1의 최종 항력계수 중앙값은 1.103, 형상 중복이 없는 School 2에서는 SFT와 SFT+GRPO가 모두 1.118이었다(낮을수록 좋음). School 2에서도 별도 검증 과제의 실행 가능 답안 비율은 81%→92%로 올랐다. 따라서 외부 제약을 준수하는 능력에 대한 신호는 남지만, 시험 점수 1위는 유지되지 않았다.</p>
+<p><span class="badge">해석</span> 이 비교는 누수 감사를 요구하는 강한 근거다. 그러나 A10/bf16과 T4/fp16, 소프트웨어 버전도 함께 달라, 차이를 형상 중복의 순수 인과효과로 추정할 수는 없다. 논문의 5.82달러는 저자가 집계한 유료 클라우드 지출이며, 무료 계산과 엔지니어링 비용을 합친 전체 재현 예산이 아니다. 단일 시뮬레이터의 시험 점수로 LFM3 백본의 보편적 우위를 말할 수도 없다.</p>
+</section>
+
+<section class="essay-part" id="applications"><p class="essay-part-number">09 · Key Applications</p><h2>빠른 초안과 확실한 근거가 모두 필요한 곳</h2>
+<p><span class="badge">제안</span> 로컬 RAG에서는 확정된 문서 근거의 원문 위치를 외부 인덱스에 남기고, 보고서 초안을 만드는 데만 블록 단위 병렬 복원을 평가할 수 있다. 단말 텍스트·음성·비전 보조에서는 짧은 요청과 긴 세션을 분리해 첫 응답 지연과 이어지는 생성 속도를 측정해야 한다. H100 측정치를 모바일에서 그대로 기대할 근거는 없다.</p>
+<p><span class="badge">제안</span> ETRI/Physical AI의 후보는 센서 상태 추적, 설비 이벤트 요약, 로봇 고수준 계획이다. 계획 형식의 유효성과 근거 추적을 먼저 검증하고, 모터·제동 등 저수준 제어는 독립 실시간 제어기와 안전성 검증으로 분리한다. 시뮬레이터 점수는 물리 안전을 보증하지 않는다.</p>
+</section>
+
+<section class="essay-part" id="open"><p class="essay-part-number">10 · Open Problems</p><h2>캐시를 줄였다는 결과에서 아직 알 수 없는 것</h2>
+<p>8B에서 학습 목적·레이어 배열·데이터를 각각 제어한 실험은 없다. 어떤 비중의 attention이 필요한지, 32토큰 블록이 작업별 최선인지, 순환 상태가 잊어버린 정보를 스스로 감지할 수 있는지도 미해결이다. 오래 켜 둔 세션의 drift, 부분 reset, 작업을 전환했을 때의 상태 교차 오염을 재현할 공개 비교가 필요하다.</p>
+<p>풍동 실험도 형상과 solver를 동시에 바꾼 외부 검증, 하드웨어·정밀도·학습 스텝을 맞춘 비교, 장시간 안정성을 더 확인해야 한다. 한국어 전문 업무에서는 모델의 유창성 대신 원문 회수, 단위·수치 일치, 실행 가능한 도구 인자, 오류 후 재계획을 측정할 필요가 있다.</p>
+</section>
+
+<section class="essay-part" id="future"><p class="essay-part-number">11 · Future Directions</p><h2>재사용에 앞서 세 종류의 경계를 시험한다</h2>
+<ol>
+<li><strong>계산 경계:</strong> 상태만, 상태+필요 구간 attention, 상태+attention+외부 증거 메모리를 동일 학습데이터·정밀도·하드웨어로 비교한다. 상태 크기 또는 근거 창을 필요할 때만 늘리고, 상태 재계산으로 경계 계산의 동등성을 확인한다.</li>
+<li><strong>데이터 경계:</strong> 형상·운영 조건·장비를 기준으로 학습과 시험을 사전 분리한다. 한국어 도메인에서도 문서 개정판이나 같은 설비의 단순 로그 변형을 서로 다른 시험 사례로 세지 않는다.</li>
+<li><strong>실증 경계:</strong> 먼저 실험실에서 p95 지연·피크 메모리·성공 작업당 Joule·근거 회수율·오류복구율을 측정한다. 다음에는 상태 오염과 통신 단절을 주입해 안전한 중지·복원을 확인한다. 마지막으로 제어권 없는 장기 로봇·설비 실증을 거쳐 별도 위험검토를 통과한 기능만 적용한다.</li>
+</ol>
+<p class="callout"><span class="badge">해석</span> 확정된 블록을 재사용하는 건 설계의 결과다. 줄어든 메모리가 필요한 근거를 남기고, 재현 가능한 속도 이득을 만들며, 새 작업에서도 품질을 유지하는지는 서로 다른 실험으로 답해야 한다.</p>
+</section>
+
+<footer class="sources" aria-label="참고문헌과 날짜">
+<h2>참고문헌 · 공개 이력</h2>
+<p class="scope">조사 범위: 2025-01-01~2026-12-24 KST. 아래 제출·개정일은 arXiv 표기(UTC)이며, 학회연도는 별도다. 미확인 독립 재현은 확인된 결과로 세지 않았다.</p>
+<ol>
+<li id="src-diffu"><a href="https://arxiv.org/abs/2612.36106">Singh 외, DiffuMamba-H-8B</a> — arXiv v1 2026-12-22 제출, 12월 23일 공개 목록 확인; 개정 및 정식 학회 발표 미확인. <a href="https://arxiv.org/pdf/2612.36106">원문 PDF</a>.</li>
+<li id="src-tunnel"><a href="https://arxiv.org/abs/2612.35076v2">Z. Karadavut·Y. N. Karadavut, Tunnel-Taught</a> — v1 2026-12-21 제출, 12월 22일 공개 목록; v2 2026-12-22 개정 제출(형상 중복 정정), 정식 학회 발표 미확인.</li>
+<li id="src-lfm2"><a href="https://arxiv.org/abs/2511.23404">LFM2 Technical Report</a> — 기술보고서 v1 2025-11-28; 개정 및 학회 발표 미확인.</li>
+<li id="src-lfm3"><a href="https://arxiv.org/abs/2612.00514">LFM3 Technical Report</a> — 기술보고서 v1 2026-11-30; 개정 및 학회 발표 미확인.</li>
+<li id="src-m3"><a href="https://arxiv.org/abs/2603.15569">Lahoti 외, Mamba-3</a> — arXiv v1 2026-03-16; ICLR 2026, 후속 arXiv 개정 미확인.</li>
+<li id="src-hybrid"><a href="https://arxiv.org/abs/2510.26912">Lee 외, Understanding and Enhancing Mamba–Transformer Hybrids</a> — v1 2025-10-30; 개정 및 정식 학회 발표 미확인.</li>
+<li><a href="https://arxiv.org/abs/2312.00752">Gu·Dao, Mamba</a> — 배경 원논문, 2023-12-01 최초 제출, COLM 2024. <a href="https://arxiv.org/abs/2405.21060">Dao·Gu, Mamba-2/SSD</a> — 조사 범위 이전 배경, v1 2024-05-31, ICML 2024.</li>
+<li id="src-dflash"><a href="https://www.liquid.ai/blog/lfm3-dflash2">Liquid AI, LFM3-DFlash2</a> — 2026-12-21 기업 공식 글, 논문 아님. <a href="https://sungsoo.github.io/2026/12/22/draft-trees-memory-wall-lfm3-dflash2-edge-hardware.html">12월 22일 블로그 분석</a>.</li>
+</ol>
+</footer>
+</main>
+<script>
+/* Progressive enhancement for standalone research essays. No network or dependencies. */
+(() => {
+  const init = () => {
+    const root = document.querySelector('.research-essay');
+    if (!root || root.dataset.interactiveReady) return;
+    root.dataset.interactiveReady = 'true';
+    const progress = root.querySelector('[data-reading-progress]');
+    const links = [...root.querySelectorAll('[data-section-nav] a[href^="#"]')];
+    const sections = links.map(a => document.getElementById(a.hash.slice(1))).filter(Boolean);
+    const updateReading = () => {
+      if (progress) {
+        const span = document.documentElement.scrollHeight - window.innerHeight;
+        progress.value = span > 0 ? Math.min(100, Math.max(0, window.scrollY / span * 100)) : 100;
+      }
+      let active = sections[0];
+      sections.forEach(section => { if (section.getBoundingClientRect().top <= 140) active = section; });
+      links.forEach(a => {
+        if (active && a.hash === '#' + active.id) a.setAttribute('aria-current', 'location');
+        else a.removeAttribute('aria-current');
+      });
+    };
+    if (progress) progress.hidden = false;
+    let queued = false;
+    window.addEventListener('scroll', () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; updateReading(); });
+    }, {passive: true});
+    window.addEventListener('resize', updateReading);
+    updateReading();
+
+    root.querySelectorAll('[data-research-table]').forEach(panel => {
+      const table = panel.querySelector('table');
+      const body = table && table.tBodies[0];
+      if (!body) return;
+      const rows = [...body.rows];
+      const search = panel.querySelector('[data-table-search]');
+      const category = panel.querySelector('[data-table-category]');
+      const count = panel.querySelector('[data-table-count]');
+      const reset = panel.querySelector('[data-table-reset]');
+      const headers = [...table.querySelectorAll('thead th')];
+      const normalize = s => s.normalize('NFKC').toLocaleLowerCase().trim();
+      const apply = () => {
+        const query = normalize(search ? search.value : '');
+        const kind = category ? category.value : '';
+        let visible = 0;
+        rows.forEach(row => {
+          row.hidden = !(normalize(row.textContent).includes(query) && (!kind || row.dataset.category === kind));
+          if (!row.hidden) visible++;
+        });
+        if (count) count.textContent = `${visible} / ${rows.length}`;
+      };
+      if (search) search.addEventListener('input', apply);
+      if (category) category.addEventListener('change', apply);
+      headers.forEach((th, index) => {
+        const button = th.querySelector('[data-sort]');
+        if (!button) return;
+        button.addEventListener('click', () => {
+          const direction = th.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
+          headers.forEach(h => h.removeAttribute('aria-sort'));
+          th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+          const value = row => {
+            const cell = row.cells[index];
+            return cell ? (cell.dataset.sortValue ?? cell.textContent).trim() : '';
+          };
+          const ordered = [...rows].sort((a, b) => {
+            const av = value(a), bv = value(b);
+            // Empty or unknown numeric entries always sort last, never as zero.
+            if (button.dataset.sort === 'number') {
+              const an = av === '' ? NaN : Number(av), bn = bv === '' ? NaN : Number(bv);
+              if (!Number.isFinite(an)) return Number.isFinite(bn) ? 1 : 0;
+              if (!Number.isFinite(bn)) return -1;
+              return (an - bn) * direction;
+            }
+            return av.localeCompare(bv, document.documentElement.lang || 'ko', {numeric: true}) * direction;
+          });
+          ordered.forEach(row => body.append(row));
+          apply();
+        });
+      });
+      if (reset) reset.addEventListener('click', () => {
+        if (search) search.value = '';
+        if (category) category.value = '';
+        headers.forEach(h => h.removeAttribute('aria-sort'));
+        rows.forEach(row => body.append(row));
+        apply();
+      });
+      panel.querySelectorAll('[data-interactive-controls]').forEach(el => { el.hidden = false; });
+      apply();
+    });
+
+    root.querySelectorAll('[data-diagram-target]').forEach(button => {
+      const target = document.getElementById(button.dataset.diagramTarget);
+      if (!target || target.tagName !== 'DETAILS') return;
+      button.hidden = false;
+      button.setAttribute('aria-controls', target.id);
+      const sync = () => button.setAttribute('aria-expanded', String(target.open));
+      button.addEventListener('click', () => {
+        target.open = !target.open;
+        if (target.open) target.querySelector('summary')?.focus();
+        sync();
+      });
+      target.addEventListener('toggle', sync);
+      sync();
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once: true});
+  else init();
+})();
+</script>
+</body>
+</html>
